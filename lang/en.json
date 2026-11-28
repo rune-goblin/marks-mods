@@ -225,6 +225,166 @@
         "gone": "{name} is no longer in the stash.",
         "noValue": "{name} has no value. Shift-click to set a price."
       }
+    },
+    "prismatic": {
+      "titleBy": "{spell} · {name}",
+      "trigger": "Open {name}",
+      "close": "Close",
+      "rollLabel": "{spell}, {layer} layer: {save} save",
+      "layer": {
+        "red": "Red",
+        "orange": "Orange",
+        "yellow": "Yellow",
+        "green": "Green",
+        "blue": "Blue",
+        "indigo": "Indigo",
+        "violet": "Violet",
+        "light": "Light"
+      },
+      "detail": {
+        "red": "20 fire damage, basic Reflex save. Destroys ranged ammunition.",
+        "orange": "25 acid damage, basic Reflex save. Destroys thrown weapons.",
+        "yellow": "30 electricity damage, basic Reflex save. Stops energy effects.",
+        "green": "10 poison damage and enfeebled 1 for 1 minute, basic Fortitude save. Stops toxins, gases and breath weapons.",
+        "blue": "Petrify, Fortitude save. Stops auditory, petrification, sonic and visual effects.",
+        "indigo": "Warp mind, Will save. Stops divination and mental effects.",
+        "violet": "Slowed 1 for 1 minute or sent to another plane, Will save. Spells can't target through it."
+      },
+      "spell": {
+        "coneOfCold": "Cone of Cold",
+        "gustOfWind": "Gust of Wind",
+        "disintegrate": "Disintegrate",
+        "magicPassage": "Magic Passage",
+        "forceBarrage": "Force Barrage",
+        "holyLight": "Holy Light",
+        "dispelMagic": "Dispel Magic",
+        "petrify": "Petrify",
+        "warpMind": "Warp Mind",
+        "interplanarTeleport": "Interplanar Teleport"
+      },
+      "save": {
+        "reflex": "Reflex",
+        "fortitude": "Fortitude",
+        "will": "Will",
+        "basic": "Basic {save}",
+        "plain": "{save}"
+      },
+      "damage": {
+        "fire": "fire",
+        "acid": "acid",
+        "electricity": "electricity",
+        "poison": "poison"
+      },
+      "condition": {
+        "enfeebled": "Enfeebled",
+        "slowed": "Slowed",
+        "confused": "Confused",
+        "blinded": "Blinded",
+        "dazzled": "Dazzled"
+      },
+      "outcome": {
+        "damage": "{amount} {type} damage",
+        "condition": "{condition}",
+        "conditionValue": "{condition} {value}",
+        "planeShift": "Sent to another plane (interplanar teleport); the GM resolves it",
+        "none": "No effect"
+      },
+      "effect": {
+        "enfeebled": {
+          "label": "Enfeebled 1 for 1 minute",
+          "name": "{spell}: Enfeebled",
+          "description": "The {layer} layer of {source} (DC {dc}) left you enfeebled 1 for 1 minute."
+        },
+        "stiffening": {
+          "label": "Slowed 1 for 1 round",
+          "name": "{spell}: Stiffening",
+          "description": "Stone begins to form on your body: slowed 1 for 1 round, from the {layer} layer of {source} (DC {dc})."
+        },
+        "petrifying": {
+          "label": "Petrifying: Fortitude save at the end of each turn",
+          "name": "{spell}: Petrifying",
+          "description": "You are turning to stone, from the {layer} layer of {source} (DC {dc}). At the end of each of your turns, attempt a DC {dc} Fortitude save with the incapacitation trait. Failure increases slowed by 1 (critical failure by 2); success reduces it by 1. Once slowed leaves you unable to act, you are petrified permanently. Removing slowed ends the effect."
+        },
+        "befuddled": {
+          "label": "Confused for the first action of the next turn",
+          "name": "{spell}: Confused (First Action)",
+          "description": "You spend the first action of your next turn confused, from the {layer} layer of {source} (DC {dc})."
+        },
+        "confused": {
+          "label": "Confused for 1 minute",
+          "name": "{spell}: Confused",
+          "description": "The {layer} layer of {source} (DC {dc}) left you confused for 1 minute."
+        },
+        "slowed": {
+          "label": "Slowed 1 for 1 minute",
+          "name": "{spell}: Slowed",
+          "description": "The {layer} layer of {source} (DC {dc}) left you slowed 1 for 1 minute."
+        },
+        "dazzled": {
+          "label": "Dazzled for 1 round",
+          "name": "{spell}: Dazzled",
+          "description": "The light of {source} (DC {dc}) left you dazzled for 1 round. You are immune to its blinding effect for 1 hour."
+        },
+        "blinded": {
+          "label": "Blinded for 1 round",
+          "name": "{spell}: Blinded",
+          "description": "The light of {source} (DC {dc}) left you blinded for 1 round. You are immune to its blinding effect for 1 hour."
+        },
+        "blindedLong": {
+          "label": "Blinded for 1 minute",
+          "name": "{spell}: Blinded",
+          "description": "The light of {source} (DC {dc}) left you blinded for 1 minute. You are immune to its blinding effect for 1 hour."
+        }
+      },
+      "card": {
+        "lightTitle": "{spell}: Light",
+        "prompt": {
+          "wall": "{name} passes through the wall and saves against each layer.",
+          "sphere": "{name} passes through the sphere and saves against each layer."
+        },
+        "lightPrompt": {
+          "wall": "{name} comes into the wall's light.",
+          "sphere": "{name} comes into the sphere's light."
+        },
+        "dc": "DC {dc}",
+        "roll": "Roll",
+        "rollAll": "Roll all saves",
+        "apply": "Apply",
+        "applyAll": "Apply all",
+        "applied": "Applied"
+      },
+      "dialog": {
+        "dc": "DC",
+        "needDC": "Set the caster's spell DC.",
+        "next": "Next",
+        "counteredBy": "Counteracted by",
+        "order": "Counteract the layers in order, red to violet. A layer can't be affected until the one before it is gone.",
+        "fallen": "Every layer is counteracted, so the spell ends.",
+        "targets": "Targets",
+        "noTargets": "Target the creatures passing through.",
+        "send": "Send saving throws to target",
+        "sendLight": "Light save",
+        "gone": "This spell is gone from the scene."
+      },
+      "dismiss": {
+        "title": "Dismiss the spell",
+        "content": "Remove this {spell} from the scene?"
+      },
+      "warn": {
+        "noScene": "Open a scene first.",
+        "noDC": "Set the wall's DC first.",
+        "noGM": "A GM must be connected to record saves and apply results.",
+        "targetGone": "The creature on this card is gone.",
+        "noSave": "{name} has no saving throw to roll."
+      },
+      "names": {
+        "wall": "Prismatic Wall",
+        "sphere": "Prismatic Sphere"
+      },
+      "source": {
+        "wall": "a prismatic wall",
+        "sphere": "a prismatic sphere"
+      }
     }
   }
 }

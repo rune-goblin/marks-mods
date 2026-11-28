@@ -4,6 +4,7 @@ import { MODULE_ID } from './constants';
 import { registerSettings } from './settings';
 import { registerCounteract } from './counteract';
 import { registerGlimpse } from './glimpse';
+import { placePrismaticSphere, placePrismaticWall, registerPrismatic } from './prismatic';
 import { registerSell } from './sell';
 import { awardXp, openAwardXp, registerXp, sparklePCs } from './xp';
 
@@ -12,6 +13,8 @@ interface ModuleApi {
   openAwardXp: typeof openAwardXp;
   awardXp: typeof awardXp;
   sparklePCs: typeof sparklePCs;
+  placePrismaticWall: typeof placePrismaticWall;
+  placePrismaticSphere: typeof placePrismaticSphere;
 }
 
 registerSettings();
@@ -20,6 +23,7 @@ registerGlimpse();
 registerCounteract();
 registerXp();
 registerSell();
+registerPrismatic();
 
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | init`);
@@ -28,7 +32,7 @@ Hooks.once('init', () => {
 Hooks.once('ready', () => {
   const module = game.modules.get(MODULE_ID);
   const version = module?.version ?? '0.0.0';
-  const api: ModuleApi = { version, openAwardXp, awardXp, sparklePCs };
+  const api: ModuleApi = { version, openAwardXp, awardXp, sparklePCs, placePrismaticWall, placePrismaticSphere };
   // `api` is the Foundry convention for a public API, but isn't a typed field on Module.
   if (module) (module as { api?: ModuleApi }).api = api;
   console.log(`${MODULE_ID} | ready (v${version})`);

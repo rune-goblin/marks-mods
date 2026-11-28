@@ -7,7 +7,8 @@
 .marks-mods-barrage,
 .marks-mods-counteract,
 .marks-mods-xp,
-.marks-mods-sell {
+.marks-mods-sell,
+.marks-mods-prismatic {
   position: fixed;
   z-index: 100;
   width: max-content;
@@ -168,4 +169,168 @@
 }
 .sheet.party .inventory .item-controls .marks-mods-sell-button:hover {
   color: #b8860b;
+}
+
+/* The GM's trigger at a prismatic wall's midpoint. It sits in Foundry's HUD container, whose
+   children take no pointer events by default. */
+#hud > .marks-mods-prismatic-triggers {
+  inset: 0;
+}
+.marks-mods-prismatic-triggers .marks-mods-prismatic-trigger {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #ffffffcc;
+  border-radius: 50%;
+  background: conic-gradient(#e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #3949ab, #8e24aa, #e53935);
+  box-shadow:
+    0 0 6px #000a,
+    0 0 14px #ffffff80;
+  opacity: 0.85;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.marks-mods-prismatic-triggers .marks-mods-prismatic-trigger:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+.marks-mods-prismatic-triggers .marks-mods-prismatic-trigger.fallen {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+/* The prismatic wall's save card. Chat HTML isn't Svelte, so these rules set every property
+   Foundry's base `button` and `.chat-message button` rules would otherwise supply. */
+.marks-mods-prismatic-card .prompt {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+}
+.marks-mods-prismatic-card .dc {
+  margin: 0.125rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  opacity: 0.8;
+}
+.marks-mods-prismatic-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.marks-mods-prismatic-rows .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.25rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--layer) 12%, transparent);
+}
+.marks-mods-prismatic-rows .swatch {
+  flex: none;
+  align-self: stretch;
+  width: 0.3125rem;
+  border-radius: 2px;
+  background: var(--layer);
+  box-shadow: 0 0 5px var(--layer);
+}
+.marks-mods-prismatic-rows .text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+.marks-mods-prismatic-rows .heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+.marks-mods-prismatic-rows .save {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+.marks-mods-prismatic-rows .result {
+  font-size: 0.8125rem;
+}
+.marks-mods-prismatic-rows .degree {
+  font-weight: 700;
+}
+.marks-mods-prismatic-rows .degree-3 .degree {
+  color: #2e7d32;
+}
+.marks-mods-prismatic-rows .degree-2 .degree {
+  color: #1565c0;
+}
+.marks-mods-prismatic-rows .degree-1 .degree {
+  color: #c62828;
+}
+.marks-mods-prismatic-rows .degree-0 .degree {
+  color: #8e0000;
+}
+.marks-mods-prismatic-rows .status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.marks-mods-prismatic-rows .actions {
+  display: flex;
+  gap: 0.375rem;
+  margin-top: 0.125rem;
+}
+.chat-message .marks-mods-prismatic-rows button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: auto;
+  height: 1.75rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--marks-mods-accent) 70%, #fff);
+  border-radius: 4px;
+  background: var(--marks-mods-accent);
+  box-shadow: none;
+  color: #fff;
+  font-family: 'Signika', sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.chat-message .marks-mods-prismatic-rows .actions button {
+  flex: 1;
+}
+.chat-message .marks-mods-prismatic-rows button.roll {
+  border-color: #ffffff2a;
+  background: #1c1c28;
+  color: #e8e8f0;
+}
+.chat-message .marks-mods-prismatic-rows button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--marks-mods-accent) 85%, #fff);
+  color: #fff;
+}
+.chat-message .marks-mods-prismatic-rows button.roll:hover:not(:disabled) {
+  background: #2c2c3c;
+}
+.chat-message .marks-mods-prismatic-rows button:focus {
+  outline: none;
+  box-shadow: none;
+}
+.chat-message .marks-mods-prismatic-rows button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--marks-mods-accent) 50%, #fff);
+  outline-offset: 1px;
+}
+.chat-message .marks-mods-prismatic-rows button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
