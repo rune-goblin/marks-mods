@@ -322,6 +322,22 @@ export function anchorOf(geometry: Geometry): Point {
   return { x: geometry.center.x, y: geometry.center.y - geometry.radius };
 }
 
+export const SPHERE_WALL_SIDES = 24;
+
+/** Wall segments as Foundry stores them, [x0, y0, x1, y1] in whole pixels. A sphere becomes a ring. */
+export function wallSegments(geometry: Geometry, sides = SPHERE_WALL_SIDES): number[][] {
+  if (geometry.type === 'line') {
+    const [a, b] = geometry.ends;
+    return [[a.x, a.y, b.x, b.y].map(Math.round)];
+  }
+  const { center, radius } = geometry;
+  const points = Array.from({ length: sides }, (_, index) => {
+    const angle = (2 * Math.PI * index) / sides;
+    return [Math.round(center.x + radius * Math.cos(angle)), Math.round(center.y + radius * Math.sin(angle))];
+  });
+  return points.map((point, index) => [...point, ...points[(index + 1) % sides]]);
+}
+
 export interface Rect {
   x: number;
   y: number;

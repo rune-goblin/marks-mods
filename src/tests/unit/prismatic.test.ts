@@ -24,6 +24,7 @@ import {
   readMarker,
   saveMarker,
   unrolledRows,
+  wallSegments,
 } from '@/prismatic/rules';
 
 const { criticalFailure, failure, success, criticalSuccess } = DEGREE;
@@ -277,5 +278,22 @@ describe('nearestCorner', () => {
     [{ x: 400, y: 400 }, { x: 200, y: 200 }],
   ])('snaps %o to %o', (point, corner) => {
     expect(nearestCorner(point, space)).toEqual(corner);
+  });
+});
+
+describe('wallSegments', () => {
+  it('gives a wall one segment along its line, in whole pixels', () => {
+    const ends: [{ x: number; y: number }, { x: number; y: number }] = [{ x: 0.4, y: 10 }, { x: 600.6, y: 10 }];
+    expect(wallSegments({ type: 'line', ends })).toEqual([[0, 10, 601, 10]]);
+  });
+
+  it('rings a sphere with closed segments on its edge', () => {
+    const segments = wallSegments({ type: 'circle', center: { x: 500, y: 500 }, radius: 200 }, 4);
+    expect(segments).toEqual([
+      [700, 500, 500, 700],
+      [500, 700, 300, 500],
+      [300, 500, 500, 300],
+      [500, 300, 700, 500],
+    ]);
   });
 });

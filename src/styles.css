@@ -194,6 +194,9 @@
 .marks-mods-prismatic-triggers svg.handles .handle:hover {
   stroke: #ffffff26;
 }
+.marks-mods-prismatic-triggers.over-token svg.handles .handle {
+  pointer-events: none;
+}
 .marks-mods-prismatic-triggers .marks-mods-prismatic-trigger {
   position: absolute;
   margin: 0;

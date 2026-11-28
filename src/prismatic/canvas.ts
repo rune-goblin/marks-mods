@@ -9,6 +9,7 @@ import {
   type Point,
 } from './rules';
 import { localize, moveWall, wallsOnCanvas, wallName, type Wall } from './wall';
+import { dropWalls, liftWalls } from './walls';
 
 type Graphics = foundry.canvas.primary.PrimaryGraphics;
 
@@ -194,6 +195,8 @@ function offsetWall(id: string, dx: number, dy: number): void {
 }
 
 const DRAG_THRESHOLD = 4;
+/** A drag holds its handle through any token it crosses. */
+let handleHeld = false;
 
 /** The GM drags the rainbow to move the wall; the region moves once, on release. */
 function attachDrag(handle: SVGElement, id: string): void {
@@ -201,10 +204,17 @@ function attachDrag(handle: SVGElement, id: string): void {
     if (down.button !== 0) return;
     down.stopPropagation();
     handle.setPointerCapture(down.pointerId);
+    handleHeld = true;
     const scale = canvas.stage.scale.x;
+    const region = currentWall(id)?.region ?? null;
     let delta = { x: 0, y: 0 };
+    let dragging = false;
     const onMove = (move: PointerEvent) => {
       delta = { x: (move.clientX - down.clientX) / scale, y: (move.clientY - down.clientY) / scale };
+      if (!dragging && Math.hypot(delta.x, delta.y) >= DRAG_THRESHOLD) {
+        dragging = true;
+        if (region) liftWalls(region);
+      }
       offsetWall(id, delta.x, delta.y);
     };
     const onUp = async (up: PointerEvent) => {
@@ -212,13 +222,14 @@ function attachDrag(handle: SVGElement, id: string): void {
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
       handle.releasePointerCapture(up.pointerId);
+      handleHeld = false;
       const wall = currentWall(id);
-      const moved = Math.hypot(delta.x, delta.y) >= DRAG_THRESHOLD;
       try {
-        if (wall && moved && up.type === 'pointerup') await moveWall(wall, delta, !up.shiftKey);
+        if (wall && dragging && up.type === 'pointerup') await moveWall(wall, delta, !up.shiftKey);
       } finally {
         offsetWall(id, 0, 0);
         syncCanvas();
+        if (dragging && region) dropWalls(region);
       }
     };
     handle.addEventListener('pointermove', onMove);
@@ -299,8 +310,23 @@ function tearDown(): void {
   document.getElementById(TRIGGER_LAYER_ID)?.remove();
 }
 
+function overToken(event: PointerEvent): boolean {
+  const { x, y } = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+  return canvas.tokens.placeables.some((token) => token.visible && token.bounds.contains(x, y));
+}
+
+/**
+ * The handles sit above the canvas, so over a token they would take the click meant for it. While
+ * the pointer is over a token they stand aside and the click reaches the canvas.
+ */
+function yieldToTokens(event: PointerEvent): void {
+  if (handleHeld || !canvas.ready || !game.user.isGM) return;
+  document.getElementById(TRIGGER_LAYER_ID)?.classList.toggle('over-token', overToken(event));
+}
+
 export function registerCanvas(open: (wall: Wall) => void): void {
   openWall = open;
+  document.addEventListener('pointermove', yieldToTokens, { capture: true, passive: true });
   Hooks.on('canvasReady', syncCanvas);
   Hooks.on('canvasTearDown', tearDown);
   Hooks.on('renderHeadsUpDisplayContainer', syncCanvas);
