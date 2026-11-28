@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWMetal0000000",
+  "_key": "!macros!mmSWMetal0000000",
+  "name": "Mark's Mods: Place Wall of Metal",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "modules/marks-mods/assets/wall-of-metal.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('wall-of-metal');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWVirtue000000",
+  "_key": "!macros!mmSWVirtue000000",
+  "name": "Mark's Mods: Place Wall of Virtue",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "systems/pf2e/icons/spells/wall-of-virtue.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('wall-of-virtue');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

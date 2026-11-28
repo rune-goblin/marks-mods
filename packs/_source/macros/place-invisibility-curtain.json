@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWCurtain00000",
+  "_key": "!macros!mmSWCurtain00000",
+  "name": "Mark's Mods: Place Invisibility Curtain",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "icons/creatures/webs/web-thin-pruple.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('invisibility-curtain');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

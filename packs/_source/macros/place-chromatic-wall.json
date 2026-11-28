@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWChromatic000",
+  "_key": "!macros!mmSWChromatic000",
+  "name": "Mark's Mods: Place Chromatic Wall",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "systems/pf2e/icons/spells/chromatic-wall.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('chromatic-wall');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

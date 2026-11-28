@@ -1,5 +1,6 @@
 import type { ActorPF2e, ItemPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
+import { SPECS } from '@/walls/specs';
 
 /**
  * Spells PF2e ships without the area their text describes, so their cards offer no placement
@@ -7,7 +8,9 @@ import { MODULE_ID } from '@/constants';
  */
 const MISSING_AREAS: Record<string, { type: 'burst' | 'line'; value: number }> = {
   'prismatic-sphere': { type: 'burst', value: 10 },
-  'wall-of-force': { type: 'line', value: 50 },
+  ...Object.fromEntries(
+    SPECS.filter((spec) => spec.placement === 'line').map((spec) => [spec.slug, { type: 'line' as const, value: spec.lengthFeet }]),
+  ),
 };
 
 function missingArea(item: ItemPF2e): { type: 'burst' | 'line'; value: number } | null {

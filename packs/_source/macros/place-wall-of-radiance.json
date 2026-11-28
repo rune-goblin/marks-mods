@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWRadiance0000",
+  "_key": "!macros!mmSWRadiance0000",
+  "name": "Mark's Mods: Place Wall of Radiance",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "icons/magic/light/beam-deflect-path-yellow.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('wall-of-radiance');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

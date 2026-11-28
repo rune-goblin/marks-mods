@@ -390,30 +390,116 @@
       "drag": "Drag to move {name}",
       "redraw": "Redraw the wall"
     },
-    "force": {
-      "name": "Wall of Force",
-      "description": "An invisible wall of pure magical force. It blocks physical effects, including incorporeal and ethereal creatures; teleportation and visual effects pass through. It is immune to critical hits and precision damage, and to counteracting effects of its level or lower.",
-      "disable": "A disintegrate spell of any rank destroys the wall automatically.",
-      "shattered": "{name} shatters.",
-      "redraw": "Redraw the wall",
-      "dismiss": "Dismiss the wall",
-      "noScene": "Open a scene first."
-    },
-    "stone": {
-      "name": "Wall of Stone",
-      "sectionName": "Wall of Stone {index}",
-      "description": "One 10-foot section of a wall of solid stone. A destroyed section can be moved through, but its rubble is difficult terrain.",
-      "draw": "Draw Wall of Stone",
-      "drawHint": "Click grid corners to lay the wall along square edges. Click the last corner again or press Enter to finish; Backspace undoes a corner; Escape cancels.",
+    "walls": {
+      "draw": "Draw {name}",
+      "ring": "Place {name} as a ring",
+      "drawHint": {
+        "edges": "Click grid corners to lay the wall along square edges. Click the last corner again or press Enter to finish; Backspace undoes a corner; Escape cancels.",
+        "squares": "Click squares to lay the wall through them. Click the last square again or press Enter to finish; Backspace undoes a square; Escape cancels."
+      },
       "length": "{feet} / {max} ft",
-      "rubble": "Wall of Stone Rubble",
-      "crumbled": "{name} crumbles into rubble.",
+      "destroyed": "A section of {name} is destroyed.",
       "redraw": "Redraw the wall",
       "dismiss": "Dismiss the whole wall",
+      "melt": "Melted by fire",
+      "chromatic": {
+        "name": "Chromatic Wall",
+        "color": "The chromatic wall is {color}.",
+        "penalty": "It rolled an 8, so creatures passing through take a −2 circumstance penalty to their saves."
+      },
+      "colors": {
+        "red": "red",
+        "orange": "orange",
+        "yellow": "yellow",
+        "green": "green",
+        "blue": "blue",
+        "indigo": "indigo",
+        "violet": "violet"
+      },
       "warn": {
         "noScene": "Open a scene first.",
-        "squareGrid": "Wall of Stone follows the borders between squares, so it needs a square grid.",
-        "noGM": "A GM must be connected to build the wall."
+        "squareGrid": "This wall follows the grid, so it needs a square grid.",
+        "noGM": "A GM must be connected to build the wall.",
+        "unknown": "No spell wall has that name."
+      },
+      "force": {
+        "name": "Wall of Force",
+        "description": "An invisible wall of pure magical force. It blocks physical effects, including incorporeal and ethereal creatures; teleportation and visual effects pass through. It is immune to critical hits and precision damage, and to counteracting effects of its level or lower.",
+        "disable": "A disintegrate spell of any rank destroys the wall automatically.",
+        "destroyed": "{name} shatters."
+      },
+      "stone": {
+        "name": "Wall of Stone",
+        "description": "One 10-foot section of a wall of solid stone. A destroyed section can be moved through, but its rubble is difficult terrain.",
+        "remains": "Wall of Stone Rubble",
+        "destroyed": "A section of {name} crumbles into rubble."
+      },
+      "shrubs": {
+        "name": "Wall of Shrubs"
+      },
+      "bonewall": {
+        "name": "Bonewall Bulwark",
+        "description": "A jumble of bones with threatening limbs, 10 feet high and 10 feet long. It grants cover from creatures on the opposite side. At the start of the caster's turn, its limbs can attack one creature within 5 feet of it, using the caster's spell attack modifier."
+      },
+      "radiance": {
+        "name": "Wall of Radiance"
+      },
+      "shadow": {
+        "name": "Wall of Shadow"
+      },
+      "thorns": {
+        "name": "Wall of Thorns",
+        "description": "One 10-foot section of a wall of thorny brambles. Its spaces are difficult terrain and give cover, and each move action that enters them deals piercing damage. A destroyed section can be moved through freely."
+      },
+      "virtue": {
+        "name": "Wall of Virtue"
+      },
+      "water": {
+        "name": "Wall of Water"
+      },
+      "wind": {
+        "name": "Wall of Wind"
+      },
+      "fire": {
+        "name": "Wall of Fire"
+      },
+      "mirrors": {
+        "name": "Wall of Mirrors",
+        "description": "One 10-foot section of a wall of reflective glass. Everything on each side is concealed from creatures on the other. A creature that Strikes the wall takes 4d4 mental damage (basic Will save)."
+      },
+      "curtain": {
+        "name": "Invisibility Curtain"
+      },
+      "flesh": {
+        "name": "Wall of Flesh",
+        "description": "One 5-foot section of a wall of living flesh. It can't be Repaired, but vitality and healing restore it. Its mouths, eyes or arms act as the caster chose."
+      },
+      "ice": {
+        "name": "Wall of Ice",
+        "description": "One 10-foot section of an opaque wall of ice, with weakness 15 to fire.",
+        "remains": "Wall of Ice Remains",
+        "destroyed": "A section of {name} shatters into a chilling mass of ice: difficult terrain that deals {damage} cold damage to creatures passing through. A section destroyed by fire melts away instead."
+      },
+      "metal": {
+        "name": "Wall of Metal",
+        "description": "One 10-foot section of a sheet of metal. Its Hardness and Hit Points are those of a structure of the metal the caster chose. At 6th rank that is iron, low-grade cold iron or standard-grade silver; at 7th, high-grade silver or standard-grade dawnsilver; at 8th, standard-grade cold iron; at 9th, high-grade dawnsilver; at 10th, high-grade cold iron or standard-grade adamantine. Creatures can move through a broken section.",
+        "choose": "Choose the metal of {name}.",
+        "option": "{metal}: Hardness {hardness}, {hp} HP",
+        "metals": {
+          "iron": "Iron",
+          "coldIronLow": "Low-grade cold iron",
+          "silverStandard": "Standard-grade silver",
+          "silverHigh": "High-grade silver",
+          "dawnsilverStandard": "Standard-grade dawnsilver",
+          "coldIronStandard": "Standard-grade cold iron",
+          "dawnsilverHigh": "High-grade dawnsilver",
+          "coldIronHigh": "High-grade cold iron",
+          "adamantineStandard": "Standard-grade adamantine"
+        }
+      },
+      "earth": {
+        "name": "Interposing Earth",
+        "description": "A flimsy barrier of earth on the border between two squares. It grants standard cover against the triggering effect. If that effect damages the caster anyway, the barrier is destroyed and the damage drops by 2, or by 8 from 4th rank."
       }
     }
   }

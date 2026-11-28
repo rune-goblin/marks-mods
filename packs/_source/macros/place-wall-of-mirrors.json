@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWMirrors00000",
+  "_key": "!macros!mmSWMirrors00000",
+  "name": "Mark's Mods: Place Wall of Mirrors",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "modules/marks-mods/assets/wall-of-mirrors.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('wall-of-mirrors');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}

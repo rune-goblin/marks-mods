@@ -14,7 +14,7 @@ export interface Senses {
 export interface RegionWallsSpec {
   /** The flag on each wall naming its region. */
   flag: string;
-  senses: Senses;
+  senses: Senses | ((region: RegionDocumentPF2e) => Senses);
   /** The segments a region wants, [x0, y0, x1, y1] in whole pixels; none takes its walls down. */
   segmentsOf(region: RegionDocumentPF2e): number[][];
   /** Whether a region is one this spec looks after, for the catch-up on load. */
@@ -67,13 +67,14 @@ export function regionWalls(spec: RegionWallsSpec): RegionWalls {
     if (same(current, wanted)) return;
 
     if (current.length) await scene.deleteEmbeddedDocuments('Wall', current.map((existing) => existing.id));
-    if (!wanted.length) return;
+    if (!wanted.length || !region) return;
+    const senses = typeof spec.senses === 'function' ? spec.senses(region) : spec.senses;
     const levels = (region as unknown as { levels?: Iterable<string> } | undefined)?.levels;
     await scene.createEmbeddedDocuments(
       'Wall',
       wanted.map((c) => ({
         c,
-        ...spec.senses,
+        ...senses,
         ...(levels ? { levels: [...levels] } : {}),
         flags: { [MODULE_ID]: { [spec.flag]: regionId } },
       })) as never,

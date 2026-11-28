@@ -1,0 +1,14 @@
+{
+  "_id": "mmSWEarth0000000",
+  "_key": "!macros!mmSWEarth0000000",
+  "name": "Mark's Mods: Draw Interposing Earth",
+  "type": "script",
+  "author": "pmtTemplateUser1",
+  "img": "modules/marks-mods/assets/interposing-earth.webp",
+  "scope": "global",
+  "command": "game.modules.get('marks-mods')?.api?.placeSpellWall('interposing-earth');",
+  "ownership": {
+    "default": 0
+  },
+  "flags": {}
+}
