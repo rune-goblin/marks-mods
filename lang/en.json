@@ -398,6 +398,23 @@
       "redraw": "Redraw the wall",
       "dismiss": "Dismiss the wall",
       "noScene": "Open a scene first."
+    },
+    "stone": {
+      "name": "Wall of Stone",
+      "sectionName": "Wall of Stone {index}",
+      "description": "One 10-foot section of a wall of solid stone. A destroyed section can be moved through, but its rubble is difficult terrain.",
+      "draw": "Draw Wall of Stone",
+      "drawHint": "Click grid corners to lay the wall along square edges. Click the last corner again or press Enter to finish; Backspace undoes a corner; Escape cancels.",
+      "length": "{feet} / {max} ft",
+      "rubble": "Wall of Stone Rubble",
+      "crumbled": "{name} crumbles into rubble.",
+      "redraw": "Redraw the wall",
+      "dismiss": "Dismiss the whole wall",
+      "warn": {
+        "noScene": "Open a scene first.",
+        "squareGrid": "Wall of Stone follows the borders between squares, so it needs a square grid.",
+        "noGM": "A GM must be connected to build the wall."
+      }
     }
   }
 }
