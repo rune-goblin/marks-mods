@@ -389,6 +389,15 @@
       },
       "drag": "Drag to move {name}",
       "redraw": "Redraw the wall"
+    },
+    "force": {
+      "name": "Wall of Force",
+      "description": "An invisible wall of pure magical force. It blocks physical effects, including incorporeal and ethereal creatures; teleportation and visual effects pass through. It is immune to critical hits and precision damage, and to counteracting effects of its level or lower.",
+      "disable": "A disintegrate spell of any rank destroys the wall automatically.",
+      "shattered": "{name} shatters.",
+      "redraw": "Redraw the wall",
+      "dismiss": "Dismiss the wall",
+      "noScene": "Open a scene first."
     }
   }
 }

@@ -1,5 +1,16 @@
-import type { ActorPF2e, ChatMessagePF2e, ItemPF2e, RegionDocumentPF2e, SpellPF2e } from 'foundry-pf2e';
+import type { ActorPF2e, RegionDocumentPF2e, SpellPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
+import {
+  castSpell,
+  feet,
+  lineShape,
+  pf2eRegionFlags,
+  placeRegion,
+  redrawLine,
+  shapeSources,
+  spellAt,
+  type MoveArgs,
+} from '@/shared/regions';
 import {
   KINDS,
   SPHERE_RADIUS_FEET,
@@ -47,16 +58,6 @@ export function spellName(kind: WallKind): string {
   return localize(`names.${kind}`);
 }
 
-interface OriginFlag {
-  slug?: string;
-  actor?: string;
-  uuid?: string;
-}
-
-function pf2eFlags(region: RegionDocumentPF2e): { origin?: OriginFlag; messageId?: string } {
-  return (region.flags.pf2e ?? {}) as { origin?: OriginFlag; messageId?: string };
-}
-
 function readWallFlag(value: unknown): WallFlag | null {
   if (!value || typeof value !== 'object') return null;
   const flag = value as Partial<WallFlag>;
@@ -99,21 +100,6 @@ export function wallsOnCanvas(): Wall[] {
   return [...(canvas.scene?.regions ?? [])].flatMap((region) => wallOf(region) ?? []);
 }
 
-function spellAt(uuid: string | undefined): SpellPF2e<ActorPF2e> | null {
-  const item = uuid ? fromUuidSync<ItemPF2e>(uuid, { strict: false }) : null;
-  return item instanceof CONFIG.Item.documentClass && item.isOfType('spell') && item.actor
-    ? (item as SpellPF2e<ActorPF2e>)
-    : null;
-}
-
-function castSpell(region: RegionDocumentPF2e): SpellPF2e<ActorPF2e> | null {
-  const { origin, messageId } = pf2eFlags(region);
-  const message = messageId ? (game.messages.get(messageId) as ChatMessagePF2e | undefined) : undefined;
-  // The card's spell carries the casting entry; a wand or scroll's spell exists only there.
-  const fromCard = message?.item?.isOfType('spell') ? (message.item as SpellPF2e<ActorPF2e>) : null;
-  return fromCard ?? spellAt(origin?.uuid);
-}
-
 function spellDC(spell: SpellPF2e<ActorPF2e> | null): number | null {
   const dc = spell?.spellcasting?.statistic?.dc.value ?? null;
   return dc && dc > 0 ? dc : null;
@@ -135,12 +121,12 @@ function flagFor(kind: WallKind, spell: SpellPF2e<ActorPF2e> | null, caster: Act
  * the region stands in for its own highlight, which stays visible on the Regions layer.
  */
 function onPreCreateRegion(region: RegionDocumentPF2e): void {
-  const kind = kindOfSlug(pf2eFlags(region).origin?.slug);
+  const kind = kindOfSlug(pf2eRegionFlags(region).origin?.slug);
   const geometry = kind ? geometryOf(region, kind) : null;
   if (!kind || !geometry || region.flags[MODULE_ID]?.[WALL_FLAG]) return;
   const spell = castSpell(region);
   const flag = flagFor(kind, spell, null);
-  flag.caster ??= pf2eFlags(region).origin?.actor ?? null;
+  flag.caster ??= pf2eRegionFlags(region).origin?.actor ?? null;
   const center = geometry.type === 'circle' ? casterCorner(region, spell?.actor ?? null, geometry.center) : null;
   region.updateSource({
     visibility: CONST.REGION_VISIBILITY.LAYER,
@@ -193,19 +179,6 @@ interface PlaceOptions {
   dc?: number;
 }
 
-interface MoveArgs {
-  shape: { updateSource(data: object): unknown };
-  position: Point;
-  snap: boolean;
-}
-
-interface RegionPlacer {
-  placeRegion(
-    data: object,
-    options?: { create?: boolean; onMove?: (args: MoveArgs) => boolean | void },
-  ): Promise<RegionDocumentPF2e | null>;
-}
-
 function regionData(kind: WallKind, shape: object, flag: WallFlag): object {
   return {
     name: spellName(kind),
@@ -227,13 +200,7 @@ function startPlacing(
   const caster = options.spell?.actor ?? canvas.tokens.controlled[0]?.actor ?? null;
   const flag = flagFor(kind, options.spell ?? null, caster);
   if (options.dc) flag.dc = options.dc;
-  return (canvas.regions as unknown as RegionPlacer).placeRegion(regionData(kind, shape, flag), { onMove });
-}
-
-type ShapeSource = { type: string; x: number; y: number };
-
-function shapeSources(region: RegionDocumentPF2e): ShapeSource[] {
-  return (region.shapes as unknown as { toObject(): ShapeSource }[]).map((shape) => shape.toObject());
+  return placeRegion(regionData(kind, shape, flag), { onMove });
 }
 
 /** A sphere's centre stays on a grid corner; a wall's origin takes the grid points any placement does. */
@@ -257,17 +224,7 @@ export async function moveWall(wall: Wall, delta: Point, snap: boolean): Promise
 
 /** Draws the wall's line again and moves the wall there, keeping its layers, DC and caster. */
 export async function redrawWall(wall: Wall): Promise<void> {
-  if (!canvasReady() || wall.geometry.type !== 'line') return;
-  const shape = { type: 'line', x: 0, y: 0, length: feet(WALL_LENGTH_FEET), width: canvas.dimensions.size, rotation: 0 };
-  const regions = canvas.regions as unknown as RegionPlacer;
-  const { kind, layers, dc, caster, spell } = wall;
-  const placed = await regions.placeRegion(regionData(kind, shape, { kind, layers, dc, caster, spell }), {
-    create: false,
-  });
-  const line = placed ? shapeSources(placed).find((candidate) => candidate.type === 'line') : null;
-  if (!line) return;
-  const others = shapeSources(wall.region).filter((candidate) => candidate.type !== 'line');
-  await wall.region.update({ shapes: [line, ...others] } as never);
+  if (canvasReady() && wall.geometry.type === 'line') await redrawLine(wall.region, WALL_LENGTH_FEET);
 }
 
 function canvasReady(): boolean {
@@ -276,16 +233,10 @@ function canvasReady(): boolean {
   return false;
 }
 
-function feet(distance: number): number {
-  return (distance / canvas.dimensions.distance) * canvas.dimensions.size;
-}
-
 /** A wall for a caster who never placed it through PF2e's card, or a GM placing one by hand. */
 export async function placePrismaticWall(options: PlaceOptions = {}): Promise<RegionDocumentPF2e | null> {
   if (!canvasReady()) return null;
-  const length = feet(WALL_LENGTH_FEET);
-  const shape = { type: 'line', x: 0, y: 0, length, width: canvas.dimensions.size, rotation: 0 };
-  return startPlacing('wall', shape, options);
+  return startPlacing('wall', lineShape(WALL_LENGTH_FEET), options);
 }
 
 /**

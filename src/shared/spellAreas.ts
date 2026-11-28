@@ -1,17 +1,27 @@
 import type { ActorPF2e, ItemPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
-import { KINDS, SPHERE_RADIUS_FEET } from './rules';
 
-const AREA = { type: 'burst', value: SPHERE_RADIUS_FEET } as const;
+/**
+ * Spells PF2e ships without the area their text describes, so their cards offer no placement
+ * button. Until the system's data carries them, the world's copies get them written in.
+ */
+const MISSING_AREAS: Record<string, { type: 'burst' | 'line'; value: number }> = {
+  'prismatic-sphere': { type: 'burst', value: 10 },
+  'wall-of-force': { type: 'line', value: 50 },
+};
 
-/** PF2e's prismatic sphere has no area, so its card offers no placement button until it has one. */
+function missingArea(item: ItemPF2e): { type: 'burst' | 'line'; value: number } | null {
+  if (!item.isOfType('spell') || item._source.system.area) return null;
+  return MISSING_AREAS[item.slug ?? game.pf2e.system.sluggify(item.name)] ?? null;
+}
+
 function lacksArea(item: ItemPF2e): boolean {
-  if (!item.isOfType('spell') || item._source.system.area) return false;
-  return (item.slug ?? game.pf2e.system.sluggify(item.name)) === KINDS.sphere.slug;
+  return !!missingArea(item);
 }
 
 function onPreCreateItem(item: ItemPF2e): void {
-  if (lacksArea(item)) item.updateSource({ system: { area: AREA } });
+  const area = missingArea(item);
+  if (area) item.updateSource({ system: { area } });
 }
 
 /** An actor imported with its spells, such as a bestiary NPC, creates them without preCreateItem. */
@@ -19,7 +29,8 @@ function onPreCreateActor(actor: ActorPF2e): void {
   if (!actor.items.some(lacksArea)) return;
   const items = actor.items.map((item) => {
     const source = item.toObject();
-    return lacksArea(item) ? foundry.utils.mergeObject(source, { system: { area: AREA } }) : source;
+    const area = missingArea(item);
+    return area ? foundry.utils.mergeObject(source, { system: { area } }) : source;
   });
   actor.updateSource({ items });
 }
@@ -37,21 +48,21 @@ function actorsInWorld(): ActorPF2e[] {
 /** Copies made before this module was active get the area once, on the GM's client. */
 async function updateExisting(): Promise<void> {
   if (!game.users.activeGM?.isSelf) return;
-  const update = { 'system.area': AREA };
+  const updateOf = (item: ItemPF2e) => ({ _id: item.id, 'system.area': missingArea(item) });
   let count = 0;
   for (const actor of actorsInWorld()) {
-    const ids = actor.itemTypes.spell.filter(lacksArea).map((spell) => spell.id);
-    if (!ids.length) continue;
-    await actor.updateEmbeddedDocuments('Item', ids.map((_id) => ({ _id, ...update })));
-    count += ids.length;
+    const spells = actor.itemTypes.spell.filter(lacksArea);
+    if (!spells.length) continue;
+    await actor.updateEmbeddedDocuments('Item', spells.map(updateOf));
+    count += spells.length;
   }
   const items = (game.items.contents as ItemPF2e[]).filter(lacksArea);
-  if (items.length) await Item.updateDocuments(items.map((item) => ({ _id: item.id, ...update })));
+  if (items.length) await Item.updateDocuments(items.map(updateOf));
   count += items.length;
-  if (count) console.log(`${MODULE_ID} | gave ${count} prismatic sphere spell(s) a 10-foot burst`);
+  if (count) console.log(`${MODULE_ID} | gave ${count} spell(s) the area their text describes`);
 }
 
-export function registerSphereArea(): void {
+export function registerSpellAreas(): void {
   Hooks.on('preCreateItem', onPreCreateItem);
   Hooks.on('preCreateActor', onPreCreateActor);
   Hooks.once('ready', () => void updateExisting());

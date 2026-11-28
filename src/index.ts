@@ -2,7 +2,9 @@ import './styles.css';
 import { registerBarrage } from './barrage';
 import { MODULE_ID } from './constants';
 import { registerSettings } from './settings';
+import { registerSpellAreas } from './shared/spellAreas';
 import { registerCounteract } from './counteract';
+import { placeWallOfForce, registerForce } from './force';
 import { registerGlimpse } from './glimpse';
 import { placePrismaticSphere, placePrismaticWall, registerPrismatic } from './prismatic';
 import { registerSell } from './sell';
@@ -15,6 +17,7 @@ interface ModuleApi {
   sparklePCs: typeof sparklePCs;
   placePrismaticWall: typeof placePrismaticWall;
   placePrismaticSphere: typeof placePrismaticSphere;
+  placeWallOfForce: typeof placeWallOfForce;
 }
 
 registerSettings();
@@ -24,6 +27,8 @@ registerCounteract();
 registerXp();
 registerSell();
 registerPrismatic();
+registerSpellAreas();
+registerForce();
 
 Hooks.once('init', () => {
   console.log(`${MODULE_ID} | init`);
@@ -32,7 +37,7 @@ Hooks.once('init', () => {
 Hooks.once('ready', () => {
   const module = game.modules.get(MODULE_ID);
   const version = module?.version ?? '0.0.0';
-  const api: ModuleApi = { version, openAwardXp, awardXp, sparklePCs, placePrismaticWall, placePrismaticSphere };
+  const api: ModuleApi = { version, openAwardXp, awardXp, sparklePCs, placePrismaticWall, placePrismaticSphere, placeWallOfForce };
   // `api` is the Foundry convention for a public API, but isn't a typed field on Module.
   if (module) (module as { api?: ModuleApi }).api = api;
   console.log(`${MODULE_ID} | ready (v${version})`);

@@ -9,7 +9,7 @@ import {
   type Point,
 } from './rules';
 import { localize, moveWall, wallsOnCanvas, wallName, type Wall } from './wall';
-import { dropWalls, liftWalls } from './walls';
+import { visionWalls } from './walls';
 
 type Graphics = foundry.canvas.primary.PrimaryGraphics;
 
@@ -213,7 +213,7 @@ function attachDrag(handle: SVGElement, id: string): void {
       delta = { x: (move.clientX - down.clientX) / scale, y: (move.clientY - down.clientY) / scale };
       if (!dragging && Math.hypot(delta.x, delta.y) >= DRAG_THRESHOLD) {
         dragging = true;
-        if (region) liftWalls(region);
+        if (region) visionWalls.lift(region);
       }
       offsetWall(id, delta.x, delta.y);
     };
@@ -229,7 +229,7 @@ function attachDrag(handle: SVGElement, id: string): void {
       } finally {
         offsetWall(id, 0, 0);
         syncCanvas();
-        if (dragging && region) dropWalls(region);
+        if (dragging && region) visionWalls.drop(region);
       }
     };
     handle.addEventListener('pointermove', onMove);
