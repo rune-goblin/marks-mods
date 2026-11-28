@@ -14,6 +14,16 @@ function onPreCreateItem(item: ItemPF2e): void {
   if (lacksArea(item)) item.updateSource({ system: { area: AREA } });
 }
 
+/** An actor imported with its spells, such as a bestiary NPC, creates them without preCreateItem. */
+function onPreCreateActor(actor: ActorPF2e): void {
+  if (!actor.items.some(lacksArea)) return;
+  const items = actor.items.map((item) => {
+    const source = item.toObject();
+    return lacksArea(item) ? foundry.utils.mergeObject(source, { system: { area: AREA } }) : source;
+  });
+  actor.updateSource({ items });
+}
+
 function actorsInWorld(): ActorPF2e[] {
   const actors = new Set<ActorPF2e>(game.actors);
   for (const scene of game.scenes) {
@@ -43,5 +53,6 @@ async function updateExisting(): Promise<void> {
 
 export function registerSphereArea(): void {
   Hooks.on('preCreateItem', onPreCreateItem);
+  Hooks.on('preCreateActor', onPreCreateActor);
   Hooks.once('ready', () => void updateExisting());
 }

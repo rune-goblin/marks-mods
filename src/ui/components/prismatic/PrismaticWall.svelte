@@ -3,7 +3,7 @@
   import type { RegionDocumentPF2e, TokenDocumentPF2e } from 'foundry-pf2e';
   import { sendSaves } from '@/prismatic/card';
   import { CHECKS, LAYERS, activeLayers, nextToCounteract, spellUuid, type CheckId, type LayerId } from '@/prismatic/rules';
-  import { localize as t, setDC, setLayer, spellName, wallName, wallOf, type Wall } from '@/prismatic/wall';
+  import { localize as t, redrawWall, setDC, setLayer, spellName, wallName, wallOf, type Wall } from '@/prismatic/wall';
   import type { PrismaticWallApp } from '@/ui/PrismaticWallApp';
   import Frame from './Frame.svelte';
 
@@ -97,6 +97,22 @@
       {#if wall.dc === null}
         <span class="muted">{t('dialog.needDC')}</span>
       {/if}
+      <span class="tools">
+        {#if wall.kind === 'wall'}
+          <button
+            type="button"
+            class="plain"
+            title={t('redraw')}
+            aria-label={t('redraw')}
+            onclick={() => wall && redrawWall(wall)}
+          >
+            <i class="fa-solid fa-pen-ruler" inert></i>
+          </button>
+        {/if}
+        <button type="button" class="plain" title={t('dismiss.title')} aria-label={t('dismiss.title')} onclick={dismiss}>
+          <i class="fa-solid fa-trash" inert></i>
+        </button>
+      </span>
     </div>
 
     <ul class="layers">
@@ -150,9 +166,6 @@
     </div>
 
     <div class="actions">
-      <button type="button" class="plain" title={t('dismiss.title')} aria-label={t('dismiss.title')} onclick={dismiss}>
-        <i class="fa-solid fa-trash" inert></i>
-      </button>
       <button type="button" disabled={!ready} onclick={() => send(['light'])}>
         <i class="fa-solid fa-sun" inert></i>
         {t('dialog.sendLight')}
@@ -175,6 +188,11 @@
   }
   .dc label {
     font-weight: 700;
+  }
+  .tools {
+    display: flex;
+    gap: 0.25rem;
+    margin-left: auto;
   }
 
   .layers {

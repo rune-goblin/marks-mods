@@ -8,6 +8,9 @@ export const KINDS = {
 export type WallKind = keyof typeof KINDS;
 
 export const SPHERE_RADIUS_FEET = 10;
+/** Bright light reaches 20 feet from the wall, and dim light the 20 feet past that. */
+export const BRIGHT_LIGHT_FEET = 20;
+export const DIM_LIGHT_FEET = 40;
 export const WALL_LENGTH_FEET = 60;
 
 export function kindOfSlug(slug: string | null | undefined): WallKind | null {
@@ -357,8 +360,12 @@ export function readMarker(options: unknown): { key: string; row: number } | nul
 export interface CardRow {
   check: CheckId;
   degree: Degree | null;
-  /** The degree Apply acted on; a later reroll leaves it as it was. */
+  /** The save message the degree came from; a reroll replaces it with a new one. */
+  roll: string | null;
+  rerolled: boolean;
+  /** The degree Apply acted on, and the save message it came from. */
   applied: Degree | null;
+  appliedRoll: string | null;
 }
 
 export interface CardFlag {
@@ -379,10 +386,21 @@ export function readCardFlag(value: unknown): CardFlag | null {
   const flag = value as Partial<CardFlag>;
   if (typeof flag.key !== 'string' || typeof flag.token !== 'string' || typeof flag.actor !== 'string') return null;
   if (typeof flag.dc !== 'number' || !Array.isArray(flag.rows)) return null;
-  const rows = flag.rows.flatMap((row): CardRow[] =>
-    row && isCheckId(row.check) ? [{ check: row.check, degree: asDegree(row.degree), applied: asDegree(row.applied) }] : [],
-  );
   const text = (field: unknown) => (typeof field === 'string' ? field : null);
+  const rows = flag.rows.flatMap((row): CardRow[] =>
+    row && isCheckId(row.check)
+      ? [
+          {
+            check: row.check,
+            degree: asDegree(row.degree),
+            roll: text(row.roll),
+            rerolled: row.rerolled === true,
+            applied: asDegree(row.applied),
+            appliedRoll: text(row.appliedRoll),
+          },
+        ]
+      : [],
+  );
   return {
     key: flag.key,
     kind: readKind(flag.kind),
@@ -396,8 +414,18 @@ export function readCardFlag(value: unknown): CardFlag | null {
   };
 }
 
+/** Applied to the current roll. A reroll after Apply leaves the row ready to apply again. */
+export function isApplied(row: CardRow): boolean {
+  return row.applied !== null && row.appliedRoll === row.roll;
+}
+
+/** A reroll after Apply, whose earlier result is already on the creature. */
+export function appliedBefore(row: CardRow): Degree | null {
+  return row.applied !== null && !isApplied(row) ? row.applied : null;
+}
+
 export function needsApply(row: CardRow): boolean {
-  return row.degree !== null && row.applied === null && hasEffect(outcomeOf(row.check, row.degree));
+  return row.degree !== null && !isApplied(row) && hasEffect(outcomeOf(row.check, row.degree));
 }
 
 export function applicableRows(rows: CardRow[]): number[] {

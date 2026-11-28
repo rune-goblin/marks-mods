@@ -7,9 +7,11 @@ import {
   allLayers,
   anchorOf,
   applicableRows,
+  appliedBefore,
   basicDamage,
   degreeFromOutcome,
   hasEffect,
+  isApplied,
   kindOfSlug,
   lineEnds,
   midpoint,
@@ -194,18 +196,19 @@ describe('card flag', () => {
     actor: 'Actor.a',
     dc: 38,
     rows: [
-      { check: 'red', degree: 1, applied: null },
-      { check: 'blue', degree: null, applied: null },
-      { check: 'violet', degree: 2, applied: 2 },
-      { check: 'mauve', degree: 0, applied: null },
-      { check: 'orange', degree: 3, applied: null },
-      { check: 'violet', degree: 0, applied: null },
+      { check: 'red', degree: 1, roll: 'm1', applied: null, appliedRoll: null },
+      { check: 'blue', degree: null, roll: null, applied: null, appliedRoll: null },
+      { check: 'violet', degree: 1, roll: 'm2', applied: 1, appliedRoll: 'm2' },
+      { check: 'mauve', degree: 0, roll: 'm3', applied: null, appliedRoll: null },
+      { check: 'orange', degree: 3, roll: 'm4', applied: null, appliedRoll: null },
+      { check: 'violet', degree: 0, roll: 'm5', applied: null, appliedRoll: null },
+      { check: 'green', degree: 0, roll: 'm7', rerolled: true, applied: 2, appliedRoll: 'm6' },
     ],
   };
 
   it('drops rows with an unknown check', () => {
     const read = readCardFlag(flag);
-    expect(read?.rows.map((row) => row.check)).toEqual(['red', 'blue', 'violet', 'orange', 'violet']);
+    expect(read?.rows.map((row) => row.check)).toEqual(['red', 'blue', 'violet', 'orange', 'violet', 'green']);
   });
 
   it('rejects a flag without its identity', () => {
@@ -216,7 +219,21 @@ describe('card flag', () => {
   it('skips rows with nothing to apply, such as a critical success or a plane shift', () => {
     const rows = readCardFlag(flag)!.rows;
     expect(unrolledRows(rows)).toEqual([1]);
-    expect(applicableRows(rows)).toEqual([0]);
+    expect(applicableRows(rows)).toEqual([0, 5]);
+  });
+
+  it('greys out Apply for the roll it applied, and frees it again after a reroll', () => {
+    const [, , applied, , , rerolled] = readCardFlag(flag)!.rows;
+    expect(isApplied(applied)).toBe(true);
+    expect(appliedBefore(applied)).toBeNull();
+    expect(isApplied(rerolled)).toBe(false);
+    expect(rerolled.rerolled).toBe(true);
+    expect(appliedBefore(rerolled)).toBe(success);
+  });
+
+  it('reads a card from before rolls were tracked as applied when it was', () => {
+    const [row] = readCardFlag({ ...flag, rows: [{ check: 'red', degree: 1, applied: 1 }] })!.rows;
+    expect(isApplied(row)).toBe(true);
   });
 });
 

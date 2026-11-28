@@ -202,8 +202,20 @@ interface MoveArgs {
 interface RegionPlacer {
   placeRegion(
     data: object,
-    options?: { onMove?: (args: MoveArgs) => boolean | void },
+    options?: { create?: boolean; onMove?: (args: MoveArgs) => boolean | void },
   ): Promise<RegionDocumentPF2e | null>;
+}
+
+function regionData(kind: WallKind, shape: object, flag: WallFlag): object {
+  return {
+    name: spellName(kind),
+    shapes: [shape],
+    color: game.user.color.toString(),
+    highlightMode: 'coverage',
+    displayMeasurements: true,
+    visibility: CONST.REGION_VISIBILITY.LAYER,
+    flags: { [MODULE_ID]: { [WALL_FLAG]: flag } },
+  };
 }
 
 function startPlacing(
@@ -215,19 +227,47 @@ function startPlacing(
   const caster = options.spell?.actor ?? canvas.tokens.controlled[0]?.actor ?? null;
   const flag = flagFor(kind, options.spell ?? null, caster);
   if (options.dc) flag.dc = options.dc;
+  return (canvas.regions as unknown as RegionPlacer).placeRegion(regionData(kind, shape, flag), { onMove });
+}
+
+type ShapeSource = { type: string; x: number; y: number };
+
+function shapeSources(region: RegionDocumentPF2e): ShapeSource[] {
+  return (region.shapes as unknown as { toObject(): ShapeSource }[]).map((shape) => shape.toObject());
+}
+
+/** A sphere's centre stays on a grid corner; a wall's origin takes the grid points any placement does. */
+type SnapMode = Parameters<typeof canvas.grid.getSnappedPoint>[1]['mode'];
+
+function snapFor(kind: WallKind): SnapMode {
+  const modes = CONST.GRID_SNAPPING_MODES;
+  return (kind === 'sphere' ? modes.VERTEX : modes.CENTER | modes.VERTEX | modes.EDGE_MIDPOINT) as SnapMode;
+}
+
+export async function moveWall(wall: Wall, delta: Point, snap: boolean): Promise<void> {
+  const type = wall.geometry.type;
+  const shapes = shapeSources(wall.region).map((shape) => {
+    if (shape.type !== type) return shape;
+    const moved = { x: shape.x + delta.x, y: shape.y + delta.y };
+    const point = snap ? canvas.grid.getSnappedPoint(moved, { mode: snapFor(wall.kind) }) : moved;
+    return { ...shape, x: point.x, y: point.y };
+  });
+  await wall.region.update({ shapes } as never);
+}
+
+/** Draws the wall's line again and moves the wall there, keeping its layers, DC and caster. */
+export async function redrawWall(wall: Wall): Promise<void> {
+  if (!canvasReady() || wall.geometry.type !== 'line') return;
+  const shape = { type: 'line', x: 0, y: 0, length: feet(WALL_LENGTH_FEET), width: canvas.dimensions.size, rotation: 0 };
   const regions = canvas.regions as unknown as RegionPlacer;
-  return regions.placeRegion(
-    {
-      name: spellName(kind),
-      shapes: [shape],
-      color: game.user.color.toString(),
-      highlightMode: 'coverage',
-      displayMeasurements: true,
-      visibility: CONST.REGION_VISIBILITY.LAYER,
-      flags: { [MODULE_ID]: { [WALL_FLAG]: flag } },
-    },
-    { onMove },
-  );
+  const { kind, layers, dc, caster, spell } = wall;
+  const placed = await regions.placeRegion(regionData(kind, shape, { kind, layers, dc, caster, spell }), {
+    create: false,
+  });
+  const line = placed ? shapeSources(placed).find((candidate) => candidate.type === 'line') : null;
+  if (!line) return;
+  const others = shapeSources(wall.region).filter((candidate) => candidate.type !== 'line');
+  await wall.region.update({ shapes: [line, ...others] } as never);
 }
 
 function canvasReady(): boolean {

@@ -8,7 +8,8 @@ import {
   conditionUuid,
   degreeFromOutcome,
   degreeKey,
-  hasEffect,
+  appliedBefore,
+  isApplied,
   needsApply,
   outcomeOf,
   readCardFlag,
@@ -68,7 +69,7 @@ export async function sendSaves(wall: Wall, tokens: TokenDocumentPF2e[], checks:
       token: token.uuid,
       actor: actor.uuid,
       dc: wall.dc,
-      rows: checks.map((check) => ({ check, degree: null, applied: null })),
+      rows: checks.map((check) => ({ check, degree: null, roll: null, rerolled: false, applied: null, appliedRoll: null })),
     };
     const prompt = localize(`card.${light ? 'lightPrompt' : 'prompt'}.${wall.kind}`, { name });
     const content = `
@@ -120,14 +121,23 @@ function degreeLabel(degree: Degree): string {
   return game.i18n.localize(`PF2E.Check.Result.Degree.Check.${degreeKey(degree)}`);
 }
 
-function button(label: string, icon: string, className: string, onClick: (event: MouseEvent) => Promise<void>): HTMLButtonElement {
+function icon(name: string, tooltip?: string): HTMLElement {
+  const glyph = document.createElement('i');
+  glyph.className = `fa-solid ${name}`;
+  if (tooltip) {
+    glyph.dataset.tooltip = tooltip;
+    glyph.setAttribute('aria-label', tooltip);
+  } else {
+    glyph.inert = true;
+  }
+  return glyph;
+}
+
+function button(label: string, glyph: string, className: string, onClick: (event: MouseEvent) => Promise<void>): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = className;
-  const glyph = document.createElement('i');
-  glyph.className = `fa-solid ${icon}`;
-  glyph.inert = true;
-  element.append(glyph, label);
+  element.append(icon(glyph), label);
   element.addEventListener('click', async (event) => {
     element.disabled = true;
     try {
@@ -166,21 +176,25 @@ function rowElement(message: ChatMessagePF2e, flag: CardFlag, index: number, can
     const degree = document.createElement('span');
     degree.className = 'degree';
     degree.textContent = degreeLabel(row.degree);
+    if (row.rerolled) degree.prepend(icon('fa-rotate', localize('card.rerolled')));
     result.append(degree, ` ${outcomeText(row.check, row.degree)}`);
     text.append(result);
+    const before = appliedBefore(row);
+    if (before !== null) {
+      const note = document.createElement('div');
+      note.className = 'note';
+      note.textContent = localize('card.appliedBefore', { degree: degreeLabel(before) });
+      text.append(note);
+    }
   }
   element.append(swatch, text);
 
-  if (row.applied !== null) {
-    const status = document.createElement('span');
-    status.className = 'status';
-    const icon = document.createElement('i');
-    icon.className = 'fa-solid fa-check';
-    icon.inert = true;
-    status.append(icon, localize('card.applied'));
-    element.append(status);
-  } else if (canAct && row.degree === null) {
-    element.append(button(localize('card.roll'), 'fa-dice-d20', 'roll', (event) => rollSaves(message.id, [index], event)));
+  if (row.degree === null) {
+    if (canAct) element.append(button(localize('card.roll'), 'fa-dice-d20', 'roll', (event) => rollSaves(message.id, [index], event)));
+  } else if (isApplied(row)) {
+    const done = button(localize('card.applied'), 'fa-check', 'apply done', async () => {});
+    done.disabled = true;
+    element.append(done);
   } else if (canAct && needsApply(row)) {
     element.append(button(localize('card.apply'), 'fa-wand-magic-sparkles', 'apply', () => requestApply(message.id, [index])));
   }
@@ -289,6 +303,7 @@ function onSaveMessage(message: ChatMessagePF2e): void {
 
   const roll = message.rolls[0] as { degreeOfSuccess?: unknown } | undefined;
   const outcome = context && 'outcome' in context ? context.outcome : null;
+  const rerolled = !!context && 'isReroll' in context && context.isReroll === true;
   const degree = asDegree(roll?.degreeOfSuccess) ?? degreeFromOutcome(outcome);
   if (degree === null) return;
 
@@ -296,7 +311,9 @@ function onSaveMessage(message: ChatMessagePF2e): void {
     const flag = cardOf(card);
     const actor = flag ? actorAt(flag.actor) : null;
     if (!flag || !actor || message.actor?.uuid !== actor.uuid || !owns(message.author?.id ?? '', actor)) return;
-    const rows = flag.rows.map((row, index) => (index === marker.row ? { ...row, degree } : row));
+    const rows = flag.rows.map((row, index) =>
+      index === marker.row ? { ...row, degree, roll: message.id, rerolled: row.rerolled || rerolled } : row,
+    );
     await card.update({ flags: { [MODULE_ID]: { [CARD_FLAG]: { rows } } } });
   });
 }
@@ -378,10 +395,9 @@ async function applyRows(messageId: string, indexes: number[], userId: string): 
   const rows = [...flag.rows];
   for (const index of indexes) {
     const row = rows[index];
-    if (!row || row.degree === null || row.applied !== null) continue;
-    const result = outcomeOf(row.check, row.degree);
-    if (hasEffect(result)) await applyOutcome(result, row.check, flag, actor);
-    rows[index] = { ...row, applied: row.degree };
+    if (!row || !needsApply(row) || row.degree === null) continue;
+    await applyOutcome(outcomeOf(row.check, row.degree), row.check, flag, actor);
+    rows[index] = { ...row, applied: row.degree, appliedRoll: row.roll };
     // Recording each row as it lands keeps a failure partway from reapplying the earlier rows.
     await message.update({ flags: { [MODULE_ID]: { [CARD_FLAG]: { rows } } } });
   }
