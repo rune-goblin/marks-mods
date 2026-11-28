@@ -1,4 +1,4 @@
-import type { ActorPF2e, RegionDocumentPF2e, SpellPF2e } from 'foundry-pf2e';
+import type { ActorPF2e, RegionDocumentPF2e, ScenePF2e, SpellPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
 import {
   castSpell,
@@ -258,6 +258,11 @@ export async function placePrismaticSphere(options: PlaceOptions = {}): Promise<
   };
   const shape = { type: 'circle', x: 0, y: 0, radius: feet(SPHERE_RADIUS_FEET) };
   return startPlacing('sphere', shape, options, onMove);
+}
+
+export async function clearPrismaticWalls(scene: ScenePF2e): Promise<void> {
+  const ids = scene.regions.contents.filter((region) => region.flags[MODULE_ID]?.[WALL_FLAG]).map((region) => region.id);
+  if (ids.length) await scene.deleteEmbeddedDocuments('Region', ids);
 }
 
 export function wallName(wall: Wall): string {

@@ -7,10 +7,6 @@ import {
   allLayers,
   anchorOf,
   applicableRows,
-  appliedBefore,
-  basicDamage,
-  degreeFromOutcome,
-  hasEffect,
   isApplied,
   kindOfSlug,
   lineEnds,
@@ -21,11 +17,10 @@ import {
   readCardFlag,
   readLayers,
   readKind,
-  readMarker,
-  saveMarker,
   unrolledRows,
   wallSegments,
 } from '@/prismatic/rules';
+import { appliedBefore, hasEffect } from '@/shared/hazardRules';
 
 const { criticalFailure, failure, success, criticalSuccess } = DEGREE;
 
@@ -75,30 +70,19 @@ describe('layers', () => {
   });
 });
 
-describe('basicDamage', () => {
-  it.each([
-    [criticalSuccess, 0],
-    [success, 12],
-    [failure, 25],
-    [criticalFailure, 50],
-  ])('degree %i of 25 deals %i', (degree, amount) => {
-    expect(basicDamage(25, degree)).toBe(amount);
-  });
-});
-
 describe('outcomeOf', () => {
   it('deals each damage layer its own type', () => {
-    expect(outcomeOf('red', failure).damage).toEqual({ amount: 20, type: 'fire' });
-    expect(outcomeOf('orange', success).damage).toEqual({ amount: 12, type: 'acid' });
-    expect(outcomeOf('yellow', criticalFailure).damage).toEqual({ amount: 60, type: 'electricity' });
+    expect(outcomeOf('red', failure).damage).toEqual([{ formula: '20', type: 'fire' }]);
+    expect(outcomeOf('orange', success).damage).toEqual([{ formula: '12', type: 'acid' }]);
+    expect(outcomeOf('yellow', criticalFailure).damage).toEqual([{ formula: '60', type: 'electricity' }]);
     expect(outcomeOf('red', criticalSuccess).damage).toBeNull();
   });
 
   it('enfeebles on a failed green save only', () => {
     expect(outcomeOf('green', success).effects).toEqual([]);
-    expect(outcomeOf('green', success).damage).toEqual({ amount: 5, type: 'poison' });
+    expect(outcomeOf('green', success).damage).toEqual([{ formula: '5', type: 'poison' }]);
     const failed = outcomeOf('green', failure);
-    expect(failed.damage).toEqual({ amount: 10, type: 'poison' });
+    expect(failed.damage).toEqual([{ formula: '10', type: 'poison' }]);
     expect(failed.effects[0].condition).toEqual({ slug: 'enfeebled', value: 1 });
     expect(failed.effects[0].duration).toMatchObject({ value: 1, unit: 'minutes' });
     expect(outcomeOf('green', criticalFailure).effects[0].condition).toEqual({ slug: 'enfeebled', value: 1 });
@@ -129,7 +113,7 @@ describe('outcomeOf', () => {
     expect(hasEffect(outcomeOf('violet', success))).toBe(false);
     expect(outcomeOf('violet', failure).effects[0].condition).toEqual({ slug: 'slowed', value: 1 });
     const banished = outcomeOf('violet', criticalFailure);
-    expect(banished.manual).toBe(true);
+    expect(banished.manual).toBe('planeShift');
     expect(hasEffect(banished)).toBe(false);
   });
 
@@ -163,27 +147,6 @@ describe('lineEnds', () => {
 
   it('finds the midpoint', () => {
     expect(midpoint([{ x: 0, y: 0 }, { x: 600, y: 200 }])).toEqual({ x: 300, y: 100 });
-  });
-});
-
-describe('save marker', () => {
-  it('round-trips through roll options', () => {
-    const options = ['self:type:character', saveMarker('abc123', 4), 'check:statistic:reflex'];
-    expect(readMarker(options)).toEqual({ key: 'abc123', row: 4 });
-  });
-
-  it('ignores options without a marker', () => {
-    expect(readMarker(['check:statistic:will'])).toBeNull();
-    expect(readMarker(null)).toBeNull();
-    expect(readMarker(['marks-mods:prismatic:abc:x'])).toBeNull();
-  });
-});
-
-describe('degreeFromOutcome', () => {
-  it('maps PF2e outcome strings', () => {
-    expect(degreeFromOutcome('criticalFailure')).toBe(criticalFailure);
-    expect(degreeFromOutcome('success')).toBe(success);
-    expect(degreeFromOutcome('bogus')).toBeNull();
   });
 });
 

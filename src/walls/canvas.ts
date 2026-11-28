@@ -1,6 +1,6 @@
 import type { RegionDocumentPF2e, ScenePF2e, TokenDocumentPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
-import { CHUNK_FRAMES, scatterAlong, type Point } from './rules';
+import { CHUNK_FRAMES, fittedRepeat, ropeLegs, ropeU, scatterAlong, samePoint, type Point } from './rules';
 import { specFor } from './specs';
 import { isRemains, isSectionToken, remainsOn, remainsWidth, shownTo, standing, wallColor, wallOf, wallsOn, type SpellWall } from './wall';
 
@@ -13,6 +13,9 @@ const DUST = 0x6e604e;
 let wallLayer: Graphics | null = null;
 let remainsLayer: Graphics | null = null;
 let frames: PIXI.Texture[] | null = null;
+const strips = new Map<string, Promise<PIXI.Texture | null>>();
+/** Counts redraws, so a slow texture load can't draw over a newer one. */
+let drawn = 0;
 
 function layer(sort: number): Graphics {
   const graphics = new foundry.canvas.primary.PrimaryGraphics();
@@ -82,10 +85,64 @@ function drawWall(graphics: Graphics, wall: SpellWall): void {
   stroke(graphics, runs);
 }
 
-function drawWalls(scene: ScenePF2e): void {
+function stripTexture(src: string): Promise<PIXI.Texture | null> {
+  let pending = strips.get(src);
+  if (!pending) {
+    pending = (foundry.canvas.loadTexture(src) as Promise<PIXI.Texture | null>)
+      .then((texture) => {
+        if (texture) texture.baseTexture.wrapMode = PIXI.WRAP_MODES.REPEAT;
+        return texture ?? null;
+      })
+      .catch(() => null);
+    strips.set(src, pending);
+  }
+  return pending;
+}
+
+/**
+ * PIXI's SimpleRope repeats a texture every rope-width, as if it were square. This mesh repeats the
+ * strip at its own proportions instead, starting `offset` repeats in so the pattern runs on past a corner.
+ */
+function ropeMesh(texture: PIXI.Texture, points: Point[], width: number, repeat: number, offset: number): PIXI.Mesh {
+  const geometry = new PIXI.RopeGeometry(width, points.map(({ x, y }) => new PIXI.Point(x, y)), 0);
+  const buffer = geometry.getBuffer('aTextureCoord');
+  const uvs = buffer.data as unknown as Float32Array;
+  ropeU(points, repeat, offset * repeat).forEach((u, index) => {
+    uvs[index * 4] = u;
+    uvs[index * 4 + 2] = u;
+  });
+  buffer.update();
+  return new PIXI.Mesh(geometry, new PIXI.MeshMaterial(texture));
+}
+
+function drawStrip(container: Graphics, wall: SpellWall, texture: PIXI.Texture): void {
+  const width = wall.spec.strip!.width * canvas.dimensions.size;
+  const natural = (width * texture.width) / texture.height;
+  for (const run of standing(wall)) {
+    const closed = run.length > 2 && samePoint(run[0], run.at(-1)!);
+    const length = run.slice(1).reduce((total, point, index) => total + Math.hypot(point.x - run[index].x, point.y - run[index].y), 0);
+    const repeat = closed ? fittedRepeat(length, natural) : natural;
+    let offset = 0;
+    for (const leg of ropeLegs(run, 35, width / 2)) {
+      container.addChild(ropeMesh(texture, leg, width, repeat, offset));
+      offset += ropeU(leg, repeat).at(-1) ?? 0;
+    }
+  }
+}
+
+async function drawWalls(scene: ScenePF2e): Promise<void> {
+  const turn = ++drawn;
+  const walls = wallsOn(scene).filter(shownTo);
+  const textures = await Promise.all(walls.map((wall) => (wall.spec.strip ? stripTexture(wall.spec.strip.src) : null)));
+  if (turn !== drawn || canvas.scene !== scene) return;
   if (!wallLayer || wallLayer.destroyed) wallLayer = layer(0);
   wallLayer.clear();
-  for (const wall of wallsOn(scene)) if (shownTo(wall)) drawWall(wallLayer, wall);
+  for (const child of wallLayer.removeChildren()) child.destroy();
+  walls.forEach((wall, index) => {
+    const texture = textures[index];
+    if (texture) drawStrip(wallLayer!, wall, texture);
+    else drawWall(wallLayer!, wall);
+  });
 }
 
 async function chunkFrames(): Promise<PIXI.Texture[] | null> {
@@ -129,7 +186,7 @@ async function drawRemains(scene: ScenePF2e): Promise<void> {
 function sync(): void {
   const scene = canvas.ready ? (canvas.scene as ScenePF2e | null) : null;
   if (!scene) return;
-  drawWalls(scene);
+  void drawWalls(scene);
   void drawRemains(scene);
 }
 
@@ -137,8 +194,9 @@ function tearDown(): void {
   for (const graphics of [wallLayer, remainsLayer]) if (graphics && !graphics.destroyed) graphics.destroy({ children: true });
   wallLayer = null;
   remainsLayer = null;
-  // Foundry may free unused textures between scenes; the frames are cut again from the cached sheet.
+  // Foundry may free unused textures between scenes; they load again from its cache.
   frames = null;
+  strips.clear();
 }
 
 export function registerWallCanvas(): void {

@@ -1,12 +1,12 @@
 {
-  "_id": "mmWallOfStone001",
-  "_key": "!macros!mmWallOfStone001",
-  "name": "Mark's Mods: Draw Wall of Stone",
+  "_id": "mmSpellWallTest1",
+  "_key": "!macros!mmSpellWallTest1",
+  "name": "Mark's Mods: Spell Walls",
   "type": "script",
   "author": "pmtTemplateUser1",
   "img": "modules/marks-mods/assets/wall-of-stone.webp",
   "scope": "global",
-  "command": "game.modules.get('marks-mods')?.api?.drawWallOfStone();",
+  "command": "game.modules.get('marks-mods')?.api?.openWallTester();",
   "ownership": {
     "default": 0
   },

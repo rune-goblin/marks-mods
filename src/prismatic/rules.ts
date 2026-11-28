@@ -1,4 +1,21 @@
-import { DEGREE, asDegree, type Degree } from '@/counteract/rules';
+import { DEGREE, type Degree } from '@/counteract/rules';
+import {
+  MINUTE,
+  NOTHING,
+  ROUND,
+  UNLIMITED,
+  applicableRows as rowsToApply,
+  basicDamage,
+  isApplied,
+  needsApply as rowNeedsApply,
+  outcome,
+  readCardBase,
+  unrolledRows as rowsToRoll,
+  type CardFlag as BaseCardFlag,
+  type CardRow as BaseCardRow,
+  type Outcome,
+  type SaveType,
+} from '@/shared/hazardRules';
 
 /** Prismatic sphere functions as a prismatic wall shaped as a 10-foot burst. */
 export const KINDS = {
@@ -27,17 +44,7 @@ export type LayerId = (typeof LAYERS)[number];
 /** The seven layers a creature passing through saves against, plus the light's save on approach. */
 export type CheckId = LayerId | 'light';
 
-export type SaveType = 'reflex' | 'fortitude' | 'will';
 export type DamageType = 'fire' | 'acid' | 'electricity' | 'poison';
-export type ConditionSlug = 'enfeebled' | 'slowed' | 'confused' | 'blinded' | 'dazzled';
-
-export const CONDITION_IDS: Record<ConditionSlug, string> = {
-  enfeebled: 'MIRkyAjyBeXivMa7',
-  slowed: 'xYTAsEpcJE1Ccni3',
-  confused: 'yblD8fOR1J8rDwEQ',
-  blinded: 'XgEqL1kFApUbl5Z2',
-  dazzled: 'TkIyaNPgTZFBCCuh',
-};
 
 export const SPELL_IDS = {
   coneOfCold: '3puDanGfpEt6jK5k',
@@ -55,10 +62,6 @@ export type SpellKey = keyof typeof SPELL_IDS;
 
 export function spellUuid(key: SpellKey): string {
   return `Compendium.pf2e.spells-srd.Item.${SPELL_IDS[key]}`;
-}
-
-export function conditionUuid(slug: ConditionSlug): string {
-  return `Compendium.pf2e.conditionitems.Item.${CONDITION_IDS[slug]}`;
 }
 
 export interface CheckDef {
@@ -173,69 +176,13 @@ export function isCheckId(value: unknown): value is CheckId {
   return typeof value === 'string' && Object.hasOwn(CHECKS, value);
 }
 
-export const DEGREE_KEYS = ['criticalFailure', 'failure', 'success', 'criticalSuccess'] as const;
-export type DegreeKey = (typeof DEGREE_KEYS)[number];
-
-export function degreeKey(degree: Degree): DegreeKey {
-  return DEGREE_KEYS[degree];
-}
-
-export function degreeFromOutcome(value: unknown): Degree | null {
-  const index = DEGREE_KEYS.indexOf(value as DegreeKey);
-  return index < 0 ? null : asDegree(index);
-}
-
-/** A basic save: nothing, half (rounded down), full, or double. */
-export function basicDamage(amount: number, degree: Degree): number {
-  switch (degree) {
-    case DEGREE.criticalSuccess:
-      return 0;
-    case DEGREE.success:
-      return Math.floor(amount / 2);
-    case DEGREE.failure:
-      return amount;
-    case DEGREE.criticalFailure:
-      return amount * 2;
-  }
-}
-
-export type Duration =
-  | { value: number; unit: 'rounds' | 'minutes' | 'hours'; expiry: 'turn-start' | 'turn-end' }
-  | { value: -1; unit: 'unlimited'; expiry: null };
-
-const ROUND = { value: 1, unit: 'rounds', expiry: 'turn-start' } as const;
-const MINUTE = { value: 1, unit: 'minutes', expiry: 'turn-start' } as const;
-const UNLIMITED = { value: -1, unit: 'unlimited', expiry: null } as const;
-
-/** An effect item on the creature: it grants `condition` for its duration, or only reminds. */
-export interface EffectSpec {
-  /** Names the effect's text in `prismatic.effect.<key>`. */
-  key: string;
-  condition: { slug: ConditionSlug; value: number | null } | null;
-  duration: Duration;
-}
-
-export interface Outcome {
-  damage: { amount: number; type: DamageType } | null;
-  effects: EffectSpec[];
-  /** Conditions with no duration of their own; they stay until removed. */
-  conditions: { slug: ConditionSlug; value: number | null }[];
-  /** Something only the GM can resolve, such as a trip to another plane. */
-  manual: boolean;
-}
-
-const NOTHING: Outcome = { damage: null, effects: [], conditions: [], manual: false };
-
-function outcome(partial: Partial<Outcome>): Outcome {
-  return { ...NOTHING, ...partial };
-}
-
-export function outcomeOf(id: CheckId, degree: Degree): Outcome {
+/** `extra` is the damage a 7th-rank chromatic wall adds to each damaging colour. */
+export function outcomeOf(id: CheckId, degree: Degree, extra = 0): Outcome {
   const check = CHECKS[id];
   const failed = degree <= DEGREE.failure;
   const critFailed = degree === DEGREE.criticalFailure;
-  const damage = check.damage ? { amount: basicDamage(check.damage.amount, degree), type: check.damage.type } : null;
-  const dealt = damage && damage.amount > 0 ? damage : null;
+  const amount = check.damage ? basicDamage(check.damage.amount + extra, degree) : 0;
+  const dealt = check.damage && amount > 0 ? [{ formula: String(amount), type: check.damage.type }] : null;
 
   switch (id) {
     case 'red':
@@ -268,7 +215,7 @@ export function outcomeOf(id: CheckId, degree: Degree): Outcome {
       if (critFailed) return outcome({ conditions: [{ slug: 'confused', value: null }] });
       return outcome({ effects: [{ key: 'confused', condition: { slug: 'confused', value: null }, duration: MINUTE }] });
     case 'violet':
-      if (critFailed) return outcome({ manual: true });
+      if (critFailed) return outcome({ manual: 'planeShift' });
       if (failed) {
         return outcome({ effects: [{ key: 'slowed', condition: { slug: 'slowed', value: 1 }, duration: MINUTE }] });
       }
@@ -285,10 +232,6 @@ export function outcomeOf(id: CheckId, degree: Degree): Outcome {
       }
       return NOTHING;
   }
-}
-
-export function hasEffect(result: Outcome): boolean {
-  return !!result.damage || result.effects.length > 0 || result.conditions.length > 0;
 }
 
 export interface Point {
@@ -352,102 +295,42 @@ export function nearestCorner(point: Point, space: Rect): Point {
   return { x, y };
 }
 
-/**
- * The marker a save roll carries in its roll options. PF2e's reroll copies the old message's
- * system flags, these options among them, so the reroll's message carries it too.
- */
-const MARKER_PREFIX = 'marks-mods:prismatic:';
+export type CardRow = BaseCardRow & { check: CheckId };
 
-export function saveMarker(key: string, row: number): string {
-  return `${MARKER_PREFIX}${key}:${row}`;
-}
-
-export function readMarker(options: unknown): { key: string; row: number } | null {
-  if (!Array.isArray(options)) return null;
-  for (const option of options) {
-    if (typeof option !== 'string' || !option.startsWith(MARKER_PREFIX)) continue;
-    const [key, row] = option.slice(MARKER_PREFIX.length).split(':');
-    const index = Number(row);
-    if (key && Number.isInteger(index) && index >= 0) return { key, row: index };
-  }
-  return null;
-}
-
-export interface CardRow {
-  check: CheckId;
-  degree: Degree | null;
-  /** The save message the degree came from; a reroll replaces it with a new one. */
-  roll: string | null;
-  rerolled: boolean;
-  /** The degree Apply acted on, and the save message it came from. */
-  applied: Degree | null;
-  appliedRoll: string | null;
-}
-
-export interface CardFlag {
-  /** Matches the card to its save rolls. Lowercase, since it rides in a roll option. */
-  key: string;
+export interface CardFlag extends BaseCardFlag {
   kind: WallKind;
   wall: string | null;
-  caster: string | null;
-  spell: string | null;
-  token: string;
-  actor: string;
   dc: number;
   rows: CardRow[];
 }
 
 export function readCardFlag(value: unknown): CardFlag | null {
-  if (!value || typeof value !== 'object') return null;
+  const base = readCardBase(value, isCheckId);
+  if (!base || base.dc === null) return null;
   const flag = value as Partial<CardFlag>;
-  if (typeof flag.key !== 'string' || typeof flag.token !== 'string' || typeof flag.actor !== 'string') return null;
-  if (typeof flag.dc !== 'number' || !Array.isArray(flag.rows)) return null;
-  const text = (field: unknown) => (typeof field === 'string' ? field : null);
-  const rows = flag.rows.flatMap((row): CardRow[] =>
-    row && isCheckId(row.check)
-      ? [
-          {
-            check: row.check,
-            degree: asDegree(row.degree),
-            roll: text(row.roll),
-            rerolled: row.rerolled === true,
-            applied: asDegree(row.applied),
-            appliedRoll: text(row.appliedRoll),
-          },
-        ]
-      : [],
-  );
   return {
-    key: flag.key,
+    ...base,
+    dc: base.dc,
+    rows: base.rows as CardRow[],
     kind: readKind(flag.kind),
-    wall: text(flag.wall),
-    caster: text(flag.caster),
-    spell: text(flag.spell),
-    token: flag.token,
-    actor: flag.actor,
-    dc: flag.dc,
-    rows,
+    wall: typeof flag.wall === 'string' ? flag.wall : null,
   };
 }
 
-/** Applied to the current roll. A reroll after Apply leaves the row ready to apply again. */
-export function isApplied(row: CardRow): boolean {
-  return row.applied !== null && row.appliedRoll === row.roll;
-}
-
-/** A reroll after Apply, whose earlier result is already on the creature. */
-export function appliedBefore(row: CardRow): Degree | null {
-  return row.applied !== null && !isApplied(row) ? row.applied : null;
+function resultOf(row: BaseCardRow): Outcome | null {
+  return row.degree === null || !isCheckId(row.check) ? null : outcomeOf(row.check, row.degree);
 }
 
 export function needsApply(row: CardRow): boolean {
-  return row.degree !== null && !isApplied(row) && hasEffect(outcomeOf(row.check, row.degree));
+  return rowNeedsApply(row, resultOf(row));
 }
 
 export function applicableRows(rows: CardRow[]): number[] {
-  return rows.flatMap((row, index) => (needsApply(row) ? [index] : []));
+  return rowsToApply(rows, resultOf);
 }
 
 export function unrolledRows(rows: CardRow[]): number[] {
-  return rows.flatMap((row, index) => (row.degree === null ? [index] : []));
+  return rowsToRoll(rows);
 }
+
+export { isApplied };

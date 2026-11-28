@@ -3,10 +3,13 @@ import { MODULE_ID } from '@/constants';
 import { drawPath } from '@/shared/drawPath';
 import { SENSE, regionWalls, type Senses } from '@/shared/regionWalls';
 import { castSpell, pf2eRegionFlags, placeRegion, shapeSources, spellAt, type ShapeSource } from '@/shared/regions';
+import type { Hazard, HazardState } from './hazards';
 import {
   cellsOf,
   joinLines,
+  lightOverlap,
   lineBetween,
+  overlapAlpha,
   pointsAlong,
   ringPath,
   runMidpoint,
@@ -36,7 +39,7 @@ const BEHAVIOR_FLAG = 'spellWallTerrain';
 const REMAINS_FLAG = 'spellWallRemains';
 const ACTOR_FLAG = 'spellWallActor';
 const MELT_FLAG = 'spellWallMelt';
-const MATERIAL_FLAG = 'spellWallMaterial';
+const CHOICE_FLAG = 'spellWallMaterial';
 const CHANNEL = `module.${MODULE_ID}`;
 /** In grid squares: a small block that leaves the squares beside the wall clear. */
 const TOKEN_SIZE = 0.5;
@@ -52,7 +55,10 @@ interface WallFlag {
   built: number;
   color: ChromaticColor | null;
   penalty: boolean;
-  material: string | null;
+  /** The caster's choice after placing: Wall of Metal's metal, or Wall of Flesh's feature. */
+  choice: string | null;
+  /** The caster's spell DC, which the GM can set when no spell placed the wall. */
+  dc: number | null;
 }
 
 export interface SpellWall {
@@ -102,7 +108,9 @@ function readFlag(value: unknown): WallFlag | null {
     built: typeof flag.built === 'number' ? flag.built : 0,
     color: CHROMATIC_COLORS.includes(flag.color as ChromaticColor) ? (flag.color as ChromaticColor) : null,
     penalty: flag.penalty === true,
-    material: text(flag.material),
+    // Walls from before Wall of Flesh's choice stored the metal as `material`.
+    choice: text(flag.choice) ?? text((flag as { material?: unknown }).material),
+    dc: typeof flag.dc === 'number' && flag.dc > 0 ? flag.dc : null,
   };
 }
 
@@ -179,8 +187,13 @@ export const spellWalls = regionWalls({
   owns: (region) => !!wallOf(region),
 });
 
-function flagFor(spec: WallSpec, spell: SpellPF2e<ActorPF2e> | null, caster: string | null): WallFlag {
-  const rank = rankOf(spec, spell?.rank);
+function spellDC(spell: SpellPF2e<ActorPF2e> | null): number | null {
+  const dc = spell?.spellcasting?.statistic?.dc.value ?? null;
+  return dc && dc > 0 ? dc : null;
+}
+
+function flagFor(spec: WallSpec, spell: SpellPF2e<ActorPF2e> | null, caster: string | null, rank?: number): WallFlag {
+  rank = rankOf(spec, rank ?? spell?.rank);
   const flag: WallFlag = {
     slug: spec.slug,
     rank,
@@ -190,22 +203,24 @@ function flagFor(spec: WallSpec, spell: SpellPF2e<ActorPF2e> | null, caster: str
     built: 0,
     color: null,
     penalty: false,
-    material: null,
+    choice: null,
+    dc: spellDC(spell),
   };
   return flag;
 }
 
-type FlagChange = Partial<Pick<WallFlag, 'color' | 'penalty' | 'material'>>;
+type FlagChange = Partial<Pick<WallFlag, 'color' | 'penalty' | 'choice' | 'dc'>>;
 type FlagRequest = { type: 'walls-flag'; sceneId: string; regionId: string; changes: FlagChange };
 
-/** The choices a caster makes after placing: a rolled colour, or a metal the rank allows. */
+/** What's settled after placing: a rolled colour, a choice the rank allows, or the DC. */
 function validChange(wall: SpellWall, changes: FlagChange): FlagChange | null {
   const valid: FlagChange = {};
   if (changes.color !== undefined && CHROMATIC_COLORS.includes(changes.color as ChromaticColor)) valid.color = changes.color;
   if (typeof changes.penalty === 'boolean') valid.penalty = changes.penalty;
-  if (typeof changes.material === 'string' && wall.spec.materials?.(wall.flag.rank).includes(changes.material)) {
-    valid.material = changes.material;
+  if (typeof changes.choice === 'string' && wall.spec.choices?.(wall.flag.rank).includes(changes.choice)) {
+    valid.choice = changes.choice;
   }
+  if (changes.dc === null || (Number.isInteger(changes.dc) && changes.dc! > 0)) valid.dc = changes.dc;
   return Object.keys(valid).length ? valid : null;
 }
 
@@ -216,7 +231,7 @@ function mayChoose(wall: SpellWall, user: User): boolean {
 }
 
 /** A player may not own the region they placed, so their choice goes through the active GM. */
-async function changeFlag(wall: SpellWall, changes: FlagChange): Promise<void> {
+export async function changeFlag(wall: SpellWall, changes: FlagChange): Promise<void> {
   const valid = validChange(wall, changes);
   if (!valid) return;
   if (wall.region.isOwner) {
@@ -326,7 +341,7 @@ function tokenCenter(token: TokenDocumentPF2e, step: number): Point {
 
 function tokenData(wall: SpellWall, actor: ActorPF2e, index: number): object {
   const spec = wall.spec as WallSpec & { defense(rank: number): { ac: number; hardness: number; hp: number } };
-  const defense = spec.defense(wall.flag.rank, wall.flag.material);
+  const defense = spec.defense(wall.flag.rank, wall.flag.choice);
   const step = wall.region.parent?.grid.size ?? canvas.dimensions.size;
   const center = runMidpoint(wall.sections[index]);
   const size = step * TOKEN_SIZE;
@@ -357,8 +372,8 @@ function tokenData(wall: SpellWall, actor: ActorPF2e, index: number): object {
 
 /** A metal chosen after placing gives every section its Hardness and Hit Points; an untouched section stays at full HP. */
 async function syncStats(tokens: TokenDocumentPF2e[], wall: SpellWall): Promise<void> {
-  if (!hasHitPoints(wall.spec) || !wall.spec.materials) return;
-  const { hardness, hp } = wall.spec.defense(wall.flag.rank, wall.flag.material);
+  if (!hasHitPoints(wall.spec) || !wall.spec.choices) return;
+  const { hardness, hp } = wall.spec.defense(wall.flag.rank, wall.flag.choice);
   for (const token of tokens) {
     const attributes = (token.actor as ActorPF2e | null)?.system.attributes as
       | { hardness?: number; hp?: { value: number; max: number } }
@@ -447,7 +462,7 @@ interface LightLike {
   id: string;
   x: number;
   y: number;
-  config: { color: unknown };
+  config: { color: unknown; alpha: number };
   flags: Record<string, Record<string, unknown> | undefined>;
 }
 
@@ -460,6 +475,9 @@ export function wallColor(wall: SpellWall): number {
   return wall.flag.color ? CHROMATIC_HEX[wall.flag.color] : wall.spec.style.color;
 }
 
+/** The tint one Foundry light gives. A wall's overlapping lights share it, so the wall tints no deeper than one light. */
+const LIGHT_ALPHA = 0.35;
+
 /** A wall that sheds light carries a light every 10 feet along it, so the glow follows its length. */
 async function syncLights(scene: ScenePF2e, wall: SpellWall | null, regionId: string): Promise<void> {
   const current = (scene.lights.contents as unknown as LightLike[]).filter((light) => light.flags[MODULE_ID]?.[LIGHT_FLAG] === regionId);
@@ -468,9 +486,17 @@ async function syncLights(scene: ScenePF2e, wall: SpellWall | null, regionId: st
   const wanted = wall && light ? standing(wall).flatMap((run) => pointsAlong(run, spacing)) : [];
   const unique = wanted.filter((point, index) => wanted.findIndex((other) => samePoint(other, point, 2)) === index);
   const color = wall ? hex(wallColor(wall)) : '';
+  const alpha = light ? Math.round(overlapAlpha(LIGHT_ALPHA, lightOverlap(unique.length, light.dim, 10)) * 1000) / 1000 : 0;
   const matches =
     current.length === unique.length &&
-    unique.every((point) => current.some((existing) => samePoint(existing, point, 1) && String(existing.config.color) === color));
+    unique.every((point) =>
+      current.some(
+        (existing) =>
+          samePoint(existing, point, 1) &&
+          String(existing.config.color) === color &&
+          Math.abs(existing.config.alpha - alpha) < 0.002,
+      ),
+    );
   if (matches) return;
   if (current.length) await scene.deleteEmbeddedDocuments('AmbientLight', current.map((existing) => existing.id));
   if (!unique.length || !light) return;
@@ -479,7 +505,7 @@ async function syncLights(scene: ScenePF2e, wall: SpellWall | null, regionId: st
     unique.map((point) => ({
       x: Math.round(point.x),
       y: Math.round(point.y),
-      config: { bright: light.bright, dim: light.dim, color, alpha: 0.35 },
+      config: { bright: light.bright, dim: light.dim, color, alpha },
       flags: { [MODULE_ID]: { [LIGHT_FLAG]: regionId } },
     })) as never,
   );
@@ -525,22 +551,22 @@ function sync(scene: ScenePF2e | null, regionId: string): void {
   if (scene && isActiveGM()) enqueue(scene, regionId, () => reconcile(scene, regionId));
 }
 
-/** The placing client asks for the wall's metal on a chat card, when the rank offers more than one. */
-async function offerMaterial(region: RegionDocumentPF2e, userId: string): Promise<void> {
+/** The placing client asks for the caster's choice on a chat card, when the rank offers more than one. */
+async function offerChoice(region: RegionDocumentPF2e, userId: string): Promise<void> {
   const wall = wallOf(region);
-  const options = wall?.spec.materials?.(wall.flag.rank) ?? [];
+  const options = wall?.spec.choices?.(wall.flag.rank) ?? [];
   if (userId !== game.user.id || !wall || options.length < 2) return;
   const scene = region.parent as ScenePF2e;
   await ChatMessage.create({
     content: `<p>${localize(`${wall.spec.key}.choose`, { name: spellName(wall.spec) })}</p>`,
-    flags: { [MODULE_ID]: { [MATERIAL_FLAG]: { scene: scene.id, region: region.id } } },
+    flags: { [MODULE_ID]: { [CHOICE_FLAG]: { scene: scene.id, region: region.id } } },
   } as never);
 }
 
 function onCreateRegion(region: RegionDocumentPF2e, _options: unknown, userId: string): void {
   if (!wallOf(region)) return;
   void rollColor(region, userId);
-  void offerMaterial(region, userId);
+  void offerChoice(region, userId);
   sync(region.parent, region.id);
 }
 
@@ -747,6 +773,8 @@ export interface PlaceOptions {
   spell?: SpellPF2e<ActorPF2e> | null;
   /** Places the ring form, for a spell that offers one at its rank. */
   ring?: boolean;
+  /** Casts at this rank in place of the spell's own. */
+  rank?: number;
 }
 
 function casterOf(options: PlaceOptions): ActorPF2e | null {
@@ -761,7 +789,7 @@ export async function placeSpellWall(slug: string, options: PlaceOptions = {}): 
     return;
   }
   if (!canvasReady()) return;
-  const flag = flagFor(spec, options.spell ?? null, casterOf(options)?.uuid ?? null);
+  const flag = flagFor(spec, options.spell ?? null, casterOf(options)?.uuid ?? null, options.rank);
   if (spec.placement === 'line') {
     const ring = options.ring && spec.ringFromRank && flag.rank >= spec.ringFromRank;
     await placeRegion(regionData(spec, flag, [ring ? ringShapeFor(spec) : lineShapeFor(spec)]));
@@ -771,8 +799,16 @@ export async function placeSpellWall(slug: string, options: PlaceOptions = {}): 
   if (path) await createRegion(regionData(spec, flag, drawnShapes(spec, path)));
 }
 
+/** Removes every spell wall from a scene, with whatever their fallen sections left. */
+export async function clearSpellWalls(scene: ScenePF2e): Promise<void> {
+  const ids = scene.regions.contents
+    .filter((region) => region.flags[MODULE_ID]?.[REGION_FLAG] || region.flags[MODULE_ID]?.[REMAINS_FLAG])
+    .map((region) => region.id);
+  if (ids.length) await scene.deleteEmbeddedDocuments('Region', ids);
+}
+
 /** Lays the wall down again where the GM draws or drops it: every section stands again, and damaged ones keep their damage. */
-async function redraw(wall: SpellWall): Promise<void> {
+export async function redraw(wall: SpellWall): Promise<void> {
   if (!canvasReady()) return;
   const { spec, region } = wall;
   let shapes: object[] | null = null;
@@ -899,34 +935,45 @@ function addMeltButton(message: ChatMessagePF2e, html: HTMLElement): void {
   content.append(button);
 }
 
-function materialWall(message: ChatMessagePF2e): SpellWall | null {
-  const flag = message.flags[MODULE_ID]?.[MATERIAL_FLAG] as { scene?: string; region?: string } | undefined;
+function choiceWall(message: ChatMessagePF2e): SpellWall | null {
+  const flag = message.flags[MODULE_ID]?.[CHOICE_FLAG] as { scene?: string; region?: string } | undefined;
   const scene = flag?.scene ? game.scenes.get(flag.scene) : null;
   const region = scene?.regions.get(flag?.region ?? '') as RegionDocumentPF2e | undefined;
   return region ? wallOf(region) : null;
 }
 
-/** One button per metal the rank allows, the current one ticked; the caster's owner or the GM may change it. */
-function addMaterialButtons(message: ChatMessagePF2e, html: HTMLElement): void {
-  const wall = materialWall(message);
+/** A metal names its Hardness and Hit Points; a wall of flesh's feature only itself. */
+export function choiceLabel(wall: SpellWall, option: string): string {
+  const { key } = wall.spec;
+  const stats = wall.spec.defense?.(wall.flag.rank, option);
+  return localize(`${key}.option`, {
+    name: localize(`${key}.choices.${option}`),
+    hardness: stats?.hardness ?? 0,
+    hp: stats?.hp ?? 0,
+  });
+}
+
+/** The choice in force: the caster's, or the metal a wall of metal stands as until they choose. */
+export function chosen(wall: SpellWall): string | null {
+  const defense = wall.spec.defense?.(wall.flag.rank, wall.flag.choice) as { material?: string } | undefined;
+  return defense?.material ?? wall.flag.choice;
+}
+
+/** One button per option the rank allows, the current one ticked; the caster's owner or the GM may change it. */
+function addChoiceButtons(message: ChatMessagePF2e, html: HTMLElement): void {
+  const wall = choiceWall(message);
   const content = html.querySelector('.message-content');
-  if (!wall?.spec.materials || !content) return;
-  const key = wall.spec.key;
-  const current = wall.spec.defense?.(wall.flag.rank, wall.flag.material);
-  const chosen = (current as { material?: string } | undefined)?.material ?? wall.flag.material;
-  const label = (metal: string) => {
-    const stats = wall.spec.defense!(wall.flag.rank, metal);
-    const text = localize(`${key}.option`, { metal: localize(`${key}.metals.${metal}`), hardness: stats.hardness, hp: stats.hp });
-    return metal === chosen ? `✓ ${text}` : text;
-  };
+  if (!wall?.spec.choices || !content) return;
+  const current = chosen(wall);
+  const label = (option: string) => (option === current ? `✓ ${choiceLabel(wall, option)}` : choiceLabel(wall, option));
   const group = document.createElement('div');
   if (!mayChoose(wall, game.user)) {
-    group.textContent = chosen ? label(chosen) : '';
+    group.textContent = current ? label(current) : '';
   } else {
-    for (const metal of wall.spec.materials(wall.flag.rank)) {
+    for (const option of wall.spec.choices(wall.flag.rank)) {
       group.append(
-        cardButton(label(metal), () => {
-          void changeFlag(wall, { material: metal });
+        cardButton(label(option), () => {
+          void changeFlag(wall, { choice: option });
           for (const button of group.querySelectorAll('button')) button.disabled = true;
         }),
       );
@@ -935,11 +982,11 @@ function addMaterialButtons(message: ChatMessagePF2e, html: HTMLElement): void {
   content.append(group);
 }
 
-/** Every client redraws its metal cards when the choice lands, so the tick moves for everyone. */
-function onMaterialChange(region: RegionDocumentPF2e, changes: object): void {
-  if (!foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${REGION_FLAG}.material`)) return;
+/** Every client redraws its choice cards when the choice lands, so the tick moves for everyone. */
+function onChoiceChange(region: RegionDocumentPF2e, changes: object): void {
+  if (!foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.${REGION_FLAG}.choice`)) return;
   for (const message of game.messages.contents as ChatMessagePF2e[]) {
-    const flag = message.flags[MODULE_ID]?.[MATERIAL_FLAG] as { region?: string } | undefined;
+    const flag = message.flags[MODULE_ID]?.[CHOICE_FLAG] as { region?: string } | undefined;
     if (flag?.region === region.id) void ui.chat.updateMessage(message);
   }
 }
@@ -947,7 +994,7 @@ function onMaterialChange(region: RegionDocumentPF2e, changes: object): void {
 /** PF2e's card can't draw a wall with a shaped path or place a spell's ring form, so it gets buttons for those. */
 function onRenderMessage(message: ChatMessagePF2e, html: HTMLElement): void {
   addMeltButton(message, html);
-  addMaterialButtons(message, html);
+  addChoiceButtons(message, html);
   const found = wallSpell(message);
   const buttons = html.querySelector('.chat-card .card-buttons');
   if (!found || !buttons || !found.spell.actor.isOwner) return;
@@ -969,6 +1016,26 @@ function syncAll(): void {
   }
 }
 
+export function hazardState(wall: SpellWall): HazardState {
+  const scene = wall.region.parent as ScenePF2e | null;
+  return {
+    rank: wall.flag.rank,
+    color: wall.flag.color,
+    penalty: wall.flag.penalty,
+    choice: chosen(wall),
+    remains: !!scene && remainsOf(scene, wall.region.id).length > 0,
+  };
+}
+
+export function hazardsOf(wall: SpellWall): Hazard[] {
+  return wall.spec.hazards?.(hazardState(wall)) ?? [];
+}
+
+export function casterOfWall(wall: SpellWall): ActorPF2e | null {
+  const actor = wall.flag.caster ? fromUuidSync(wall.flag.caster, { strict: false }) : null;
+  return actor instanceof CONFIG.Actor.documentClass ? (actor as ActorPF2e) : null;
+}
+
 export function spellOf(wall: SpellWall): SpellPF2e<ActorPF2e> | null {
   return spellAt(wall.flag.spell);
 }
@@ -978,7 +1045,7 @@ export function registerWalls(): void {
   Hooks.on('preCreateRegion', onPreCreateRegion);
   Hooks.on('createRegion', onCreateRegion);
   Hooks.on('updateRegion', onRegionChange);
-  Hooks.on('updateRegion', onMaterialChange);
+  Hooks.on('updateRegion', onChoiceChange);
   Hooks.on('deleteRegion', onRegionChange);
   Hooks.on('updateToken', onUpdateToken);
   Hooks.on('deleteToken', onDeleteToken);

@@ -265,29 +265,10 @@
       "save": {
         "reflex": "Reflex",
         "fortitude": "Fortitude",
-        "will": "Will",
-        "basic": "Basic {save}",
-        "plain": "{save}"
-      },
-      "damage": {
-        "fire": "fire",
-        "acid": "acid",
-        "electricity": "electricity",
-        "poison": "poison"
-      },
-      "condition": {
-        "enfeebled": "Enfeebled",
-        "slowed": "Slowed",
-        "confused": "Confused",
-        "blinded": "Blinded",
-        "dazzled": "Dazzled"
+        "will": "Will"
       },
       "outcome": {
-        "damage": "{amount} {type} damage",
-        "condition": "{condition}",
-        "conditionValue": "{condition} {value}",
-        "planeShift": "Sent to another plane (interplanar teleport); the GM resolves it",
-        "none": "No effect"
+        "planeShift": "Sent to another plane (interplanar teleport); the GM resolves it"
       },
       "effect": {
         "enfeebled": {
@@ -345,15 +326,7 @@
         "lightPrompt": {
           "wall": "{name} comes into the wall's light.",
           "sphere": "{name} comes into the sphere's light."
-        },
-        "dc": "DC {dc}",
-        "roll": "Roll",
-        "rollAll": "Roll all saves",
-        "apply": "Apply",
-        "applyAll": "Apply all",
-        "applied": "Applied",
-        "rerolled": "Rerolled",
-        "appliedBefore": "{degree} was applied before the reroll."
+        }
       },
       "dialog": {
         "dc": "DC",
@@ -374,10 +347,7 @@
       },
       "warn": {
         "noScene": "Open a scene first.",
-        "noDC": "Set the wall's DC first.",
-        "noGM": "A GM must be connected to record saves and apply results.",
-        "targetGone": "The creature on this card is gone.",
-        "noSave": "{name} has no saving throw to roll."
+        "noDC": "Set the wall's DC first."
       },
       "names": {
         "wall": "Prismatic Wall",
@@ -405,7 +375,11 @@
       "chromatic": {
         "name": "Chromatic Wall",
         "color": "The chromatic wall is {color}.",
-        "penalty": "It rolled an 8, so creatures passing through take a −2 circumstance penalty to their saves."
+        "penalty": "It rolled an 8, so creatures passing through take a −2 circumstance penalty to their saves.",
+        "heightened": {
+          "7": "Lasts 1 hour. A d8 picks the colour, adding blue, indigo and violet; an 8 rerolls, and creatures passing through take −2 to their saves."
+        },
+        "noHazard": "The wall's colour hasn't been rolled yet."
       },
       "colors": {
         "red": "red",
@@ -415,6 +389,21 @@
         "blue": "blue",
         "indigo": "indigo",
         "violet": "violet"
+      },
+      "tester": {
+        "title": "Spell Walls",
+        "hint": "Each button places the wall as if cast at the chosen rank, by the selected token when there is one.",
+        "rank": "Rank",
+        "line": "Line",
+        "ring": "Ring",
+        "draw": "Draw",
+        "burst": "Burst",
+        "clear": "Clear spell walls",
+        "clearConfirm": "Remove every spell wall from this scene, with whatever their fallen sections left?",
+        "close": "Close",
+        "stats": "Hardness {hardness}, {hp} HP",
+        "rankLabel": "Rank {rank}",
+        "ringFrom": "The ring form needs rank {rank}."
       },
       "warn": {
         "noScene": "Open a scene first.",
@@ -435,17 +424,28 @@
         "destroyed": "A section of {name} crumbles into rubble."
       },
       "shrubs": {
-        "name": "Wall of Shrubs"
+        "name": "Wall of Shrubs",
+        "heightened": {
+          "3": "10 feet tall and 5 feet thick: standard cover, difficult terrain and Climb DC 15. Lasts 10 minutes.",
+          "5": "Greater cover, lasts 1 hour, and can form a ring up to 30 feet across."
+        }
       },
       "bonewall": {
         "name": "Bonewall Bulwark",
         "description": "A jumble of bones with threatening limbs, 10 feet high and 10 feet long. It grants cover from creatures on the opposite side. At the start of the caster's turn, its limbs can attack one creature within 5 feet of it, using the caster's spell attack modifier."
       },
       "radiance": {
-        "name": "Wall of Radiance"
+        "name": "Wall of Radiance",
+        "heightened": {
+          "4": "Creatures are concealed from those on the other side, and the fire damage rises to 3d6."
+        }
       },
       "shadow": {
-        "name": "Wall of Shadow"
+        "name": "Wall of Shadow",
+        "heightened": {
+          "5": "Darkvision sees through, and treats what it sees there as concealed.",
+          "7": "Only greater darkvision sees through, and treats what it sees there as concealed."
+        }
       },
       "thorns": {
         "name": "Wall of Thorns",
@@ -468,24 +468,42 @@
         "description": "One 10-foot section of a wall of reflective glass. Everything on each side is concealed from creatures on the other. A creature that Strikes the wall takes 4d4 mental damage (basic Will save)."
       },
       "curtain": {
-        "name": "Invisibility Curtain"
+        "name": "Invisibility Curtain",
+        "heightened": {
+          "7": "An invisible creature's hostile action no longer ends the spell."
+        }
       },
       "flesh": {
         "name": "Wall of Flesh",
-        "description": "One 5-foot section of a wall of living flesh. It can't be Repaired, but vitality and healing restore it. Its mouths, eyes or arms act as the caster chose."
+        "description": "One 5-foot section of a wall of living flesh. It can't be Repaired, but vitality and healing restore it. Its mouths, eyes or arms act as the caster chose.",
+        "choose": "Choose the feature of {name}.",
+        "option": "{name}",
+        "choices": {
+          "mouths": "Mouths",
+          "eyes": "Eyes",
+          "arms": "Arms"
+        },
+        "noHazard": "Choose the wall's feature. Its eyes deal no damage and call for no save."
       },
       "ice": {
         "name": "Wall of Ice",
         "description": "One 10-foot section of an opaque wall of ice, with weakness 15 to fire.",
         "remains": "Wall of Ice Remains",
-        "destroyed": "A section of {name} shatters into a chilling mass of ice: difficult terrain that deals {damage} cold damage to creatures passing through. A section destroyed by fire melts away instead."
+        "destroyed": "A section of {name} shatters into a chilling mass of ice: difficult terrain that deals {damage} cold damage to creatures passing through. A section destroyed by fire melts away instead.",
+        "noHazard": "A section destroyed by anything but fire leaves ice that deals cold damage. None is left yet."
       },
       "metal": {
         "name": "Wall of Metal",
         "description": "One 10-foot section of a sheet of metal. Its Hardness and Hit Points are those of a structure of the metal the caster chose. At 6th rank that is iron, low-grade cold iron or standard-grade silver; at 7th, high-grade silver or standard-grade dawnsilver; at 8th, standard-grade cold iron; at 9th, high-grade dawnsilver; at 10th, high-grade cold iron or standard-grade adamantine. Creatures can move through a broken section.",
         "choose": "Choose the metal of {name}.",
-        "option": "{metal}: Hardness {hardness}, {hp} HP",
-        "metals": {
+        "option": "{name}: Hardness {hardness}, {hp} HP",
+        "heightened": {
+          "7": "High-grade silver or standard-grade dawnsilver.",
+          "8": "Standard-grade cold iron.",
+          "9": "High-grade dawnsilver.",
+          "10": "High-grade cold iron or standard-grade adamantine."
+        },
+        "choices": {
           "iron": "Iron",
           "coldIronLow": "Low-grade cold iron",
           "silverStandard": "Standard-grade silver",
@@ -499,7 +517,189 @@
       },
       "earth": {
         "name": "Interposing Earth",
-        "description": "A flimsy barrier of earth on the border between two squares. It grants standard cover against the triggering effect. If that effect damages the caster anyway, the barrier is destroyed and the damage drops by 2, or by 8 from 4th rank."
+        "description": "A flimsy barrier of earth on the border between two squares. It grants standard cover against the triggering effect. If that effect damages the caster anyway, the barrier is destroyed and the damage drops by 2, or by 8 from 4th rank.",
+        "heightened": {
+          "4": "Hardness 8 and 20 HP, and the damage drops by 8."
+        }
+      },
+      "trigger": "Open {name}",
+      "panel": {
+        "title": "{name} · rank {rank}",
+        "gone": "This spell is gone from the scene.",
+        "dc": "DC",
+        "needDC": "Set the caster's spell DC for its saves.",
+        "choice": "Caster's choice",
+        "targets": "Targets",
+        "noTargets": "Target the creatures it affects.",
+        "send": "Send",
+        "sendLabel": "Send {hazard} to the targets",
+        "none": "This wall deals no damage and calls for no save.",
+        "dismiss": "Remove this {spell} from the scene?"
+      },
+      "hazard": {
+        "rollLabel": "{spell}: {hazard}",
+        "cross": {
+          "label": "Moving through",
+          "when": "A creature moves through the wall.",
+          "prompt": "{name} moves through {spell}."
+        },
+        "enter": {
+          "label": "Entering its spaces",
+          "when": "Each move action a creature uses to enter at least one of the wall's spaces.",
+          "prompt": "{name} enters the spaces of {spell}."
+        },
+        "crossOrStart": {
+          "label": "Crossing or starting a turn",
+          "when": "A creature crosses the wall, or is in its area at the start of its turn.",
+          "prompt": "{name} crosses {spell} or starts its turn in it."
+        },
+        "strike": {
+          "label": "Striking the wall",
+          "when": "A creature Strikes the wall and endures the pain of its own attack.",
+          "prompt": "{name} Strikes {spell}."
+        },
+        "fly": {
+          "label": "Flying through",
+          "when": "A creature tries to fly through the wall with a move action.",
+          "prompt": "{name} tries to fly through {spell}."
+        },
+        "limbs": {
+          "label": "Limbs",
+          "when": "At the start of the caster's turn, the limbs can attack one creature within 5 feet of the wall, ignoring the cover and concealment the bulwark gives.",
+          "prompt": "The limbs of {spell} attack {name}."
+        },
+        "mouths": {
+          "label": "Mouths",
+          "when": "A creature ends its turn within 5 feet of the wall.",
+          "prompt": "The mouths of {spell} Strike {name}."
+        },
+        "arms": {
+          "label": "Arms",
+          "when": "A creature ends its turn within 5 feet of the wall.",
+          "prompt": "The arms of {spell} grasp at {name}."
+        },
+        "remains": {
+          "label": "Ice remains",
+          "when": "A creature passes through the ice a destroyed section left behind.",
+          "prompt": "{name} passes through the chilling ice left by {spell}."
+        },
+        "pass": {
+          "label": "Passing through",
+          "when": "A creature passes through the wall.",
+          "prompt": "{name} passes through {spell}."
+        }
+      },
+      "outcome": {
+        "planeShift": "Sent to another plane (interplanar teleport); the GM resolves it",
+        "fly": {
+          "criticalSuccess": "It moves through the wall normally this turn.",
+          "success": "It can fly through this turn, but the wall is difficult terrain.",
+          "failure": "The wall stops its movement, and the rest of this action's movement is lost.",
+          "criticalFailure": "The wall stops its movement, and it's pushed 10 feet away from the wall."
+        }
+      },
+      "effect": {
+        "enfeebled": {
+          "label": "Enfeebled 1 for 1 minute",
+          "name": "{spell}: Enfeebled",
+          "description": "{spell} (DC {dc}) left you enfeebled 1 for 1 minute."
+        },
+        "stiffening": {
+          "label": "Slowed 1 for 1 round",
+          "name": "{spell}: Stiffening",
+          "description": "Stone begins to form on your body: slowed 1 for 1 round, from {spell} (DC {dc})."
+        },
+        "petrifying": {
+          "label": "Petrifying: Fortitude save at the end of each turn",
+          "name": "{spell}: Petrifying",
+          "description": "You are turning to stone, from {spell} (DC {dc}). At the end of each of your turns, attempt a DC {dc} Fortitude save with the incapacitation trait. Failure increases slowed by 1 (critical failure by 2); success reduces it by 1. Once slowed leaves you unable to act, you are petrified permanently. Removing slowed ends the effect."
+        },
+        "befuddled": {
+          "label": "Confused for the first action of the next turn",
+          "name": "{spell}: Confused (First Action)",
+          "description": "You spend the first action of your next turn confused, from {spell} (DC {dc})."
+        },
+        "confused": {
+          "label": "Confused for 1 minute",
+          "name": "{spell}: Confused",
+          "description": "{spell} (DC {dc}) left you confused for 1 minute."
+        },
+        "slowed": {
+          "label": "Slowed 1 for 1 minute",
+          "name": "{spell}: Slowed",
+          "description": "{spell} (DC {dc}) left you slowed 1 for 1 minute."
+        },
+        "grabbed": {
+          "label": "Grabbed for 1 round",
+          "name": "{spell}: Grabbed",
+          "description": "The arms of {spell} hold you grabbed for 1 round, or until you Escape against DC {dc}."
+        },
+        "restrained": {
+          "label": "Restrained for 1 round",
+          "name": "{spell}: Restrained",
+          "description": "The arms of {spell} hold you restrained for 1 round, or until you Escape against DC {dc}."
+        }
+      }
+    },
+    "hazard": {
+      "card": {
+        "dc": "DC {dc}",
+        "roll": "Roll",
+        "attack": "Attack",
+        "rollAll": "Roll all",
+        "apply": "Apply",
+        "applyAll": "Apply all",
+        "applied": "Applied",
+        "rerolled": "Rerolled",
+        "appliedBefore": "{degree} was applied before the reroll."
+      },
+      "roll": {
+        "none": "No save",
+        "attack": "Spell attack",
+        "basic": "Basic {save}",
+        "plain": "{save}"
+      },
+      "save": {
+        "reflex": "Reflex",
+        "fortitude": "Fortitude",
+        "will": "Will"
+      },
+      "damage": {
+        "and": " and ",
+        "acid": "acid",
+        "bludgeoning": "bludgeoning",
+        "cold": "cold",
+        "electricity": "electricity",
+        "fire": "fire",
+        "mental": "mental",
+        "piercing": "piercing",
+        "poison": "poison",
+        "spirit": "spirit",
+        "vitality": "vitality"
+      },
+      "condition": {
+        "enfeebled": "Enfeebled",
+        "slowed": "Slowed",
+        "confused": "Confused",
+        "blinded": "Blinded",
+        "dazzled": "Dazzled",
+        "grabbed": "Grabbed",
+        "restrained": "Restrained"
+      },
+      "outcome": {
+        "damage": "{damage} damage",
+        "half": "Half of {damage}",
+        "double": "Double {damage}",
+        "condition": "{condition}",
+        "conditionValue": "{condition} {value}",
+        "none": "No effect"
+      },
+      "warn": {
+        "noGM": "A GM must be connected to record rolls and apply results.",
+        "targetGone": "The creature on this card is gone.",
+        "noSave": "{name} has no saving throw to roll.",
+        "noDC": "Set the spell's DC first.",
+        "noAttack": "The caster has no spell attack modifier to roll."
       }
     }
   }

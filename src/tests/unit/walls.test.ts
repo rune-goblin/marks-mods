@@ -1,14 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   capSteps,
   cellsOf,
+  fittedRepeat,
   gridSteps,
   joinLines,
   lineBetween,
   lineEnds,
+  lightOverlap,
+  overlapAlpha,
   pathLength,
   pointsAlong,
   ringPath,
+  ropeLegs,
+  ropeU,
   routeTo,
   runMidpoint,
   samePoint,
@@ -19,12 +25,26 @@ import {
   splitPath,
   squaresBeside,
 } from '@/walls/rules';
+import { DEGREE } from '@/counteract/rules';
+import type { HazardState } from '@/walls/hazards';
 import { SPECS, chromaticColor, hasHitPoints, levelForRank, metalFor, metalsFor, rankOf, specFor } from '@/walls/specs';
 
 const S = 100;
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => samePoint(a, b, 1e-6);
 
+const lang = JSON.parse(readFileSync(new URL('../../../lang/en.json', import.meta.url), 'utf8'))['marks-mods'].walls;
+
 describe('spec table', () => {
+  it('marks breakpoints above the base rank, each with a description', () => {
+    for (const spec of SPECS) {
+      for (const rank of spec.heightened ?? []) {
+        expect(rank, spec.slug).toBeGreaterThan(spec.baseRank);
+        expect(rank, spec.slug).toBeLessThanOrEqual(10);
+        expect(lang[spec.key]?.heightened?.[rank], `${spec.slug} ${rank}`).toEqual(expect.any(String));
+      }
+    }
+  });
+
   it('lists each spell once', () => {
     expect(new Set(SPECS.map((spec) => spec.slug)).size).toBe(SPECS.length);
     expect(new Set(SPECS.map((spec) => spec.key)).size).toBe(SPECS.length);
@@ -166,6 +186,18 @@ describe('sections', () => {
     const points = pointsAlong([{ x: 0, y: 0 }, { x: 600, y: 0 }], 200);
     expect(points.map((point) => point.x)).toEqual([0, 200, 400, 600]);
   });
+
+  it('counts the lights that reach a point beside the wall', () => {
+    expect(lightOverlap(7, 40, 10)).toBe(7);
+    expect(lightOverlap(13, 40, 10)).toBe(9);
+    expect(lightOverlap(0, 40, 10)).toBe(1);
+  });
+
+  it('shares one light’s tint among the lights that overlap', () => {
+    const share = overlapAlpha(0.35, 9);
+    expect(1 - (1 - share) ** 9).toBeCloseTo(0.35, 6);
+    expect(overlapAlpha(0.35, 1)).toBe(0.35);
+  });
 });
 
 describe('segmentsOf', () => {
@@ -265,5 +297,190 @@ describe('scatterAlong', () => {
     expect(mean(chunks.filter((chunk) => Math.abs(chunk.y) < S * 0.2))).toBeGreaterThan(
       mean(chunks.filter((chunk) => Math.abs(chunk.y) > S * 0.6)),
     );
+  });
+});
+
+describe('textured strips', () => {
+  it('keeps a straight or gently curving run in one piece', () => {
+    expect(ropeLegs([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 10 }])).toHaveLength(1);
+  });
+
+  it('splits at a square corner and reaches past it on both sides', () => {
+    const legs = ropeLegs([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 35, 20);
+    expect(legs).toEqual([
+      [{ x: 0, y: 0 }, { x: 220, y: 0 }],
+      [{ x: 200, y: -20 }, { x: 200, y: 200 }],
+    ]);
+  });
+
+  it('counts repeats along a run from an offset', () => {
+    expect(ropeU([{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 150 }], 100, 50)).toEqual([0.5, 2, 3.5]);
+  });
+
+  it('fits whole repeats around a loop', () => {
+    expect(fittedRepeat(1000, 300)).toBeCloseTo(1000 / 3);
+    expect(fittedRepeat(100, 300)).toBe(100);
+  });
+});
+
+describe('hazards', () => {
+  const { criticalFailure, failure, success, criticalSuccess } = DEGREE;
+  const state = (rank: number, more: Partial<HazardState> = {}): HazardState => ({
+    rank,
+    color: null,
+    penalty: false,
+    choice: null,
+    remains: false,
+    ...more,
+  });
+  const hazards = (slug: string, rank: number, more?: Partial<HazardState>) => specFor(slug)!.hazards?.(state(rank, more)) ?? [];
+  const only = (slug: string, rank: number, more?: Partial<HazardState>) => {
+    const found = hazards(slug, rank, more);
+    expect(found).toHaveLength(1);
+    return found[0];
+  };
+
+  it('leaves walls that deal no damage and call for no save without a trigger', () => {
+    const quiet = SPECS.filter((spec) => !spec.hazards).map((spec) => spec.slug);
+    expect(quiet.sort()).toEqual(
+      [
+        'interposing-earth',
+        'invisibility-curtain',
+        'wall-of-force',
+        'wall-of-metal',
+        'wall-of-shadow',
+        'wall-of-shrubs',
+        'wall-of-stone',
+        'wall-of-water',
+      ].sort(),
+    );
+  });
+
+  it('burns whoever crosses a wall of fire or starts a turn in it, 1d6 more each rank', () => {
+    const fire = only('wall-of-fire', 4);
+    expect(fire.roll).toBeNull();
+    expect(fire.outcome(null).damage).toEqual([{ formula: '4d6', type: 'fire' }]);
+    expect(only('wall-of-fire', 6).outcome(null).damage).toEqual([{ formula: '6d6', type: 'fire' }]);
+  });
+
+  it('deals spirit and vitality together from a wall of virtue, 1d8 more of each every 2 ranks', () => {
+    expect(only('wall-of-virtue', 3).outcome(null).damage).toEqual([
+      { formula: '1d8', type: 'spirit' },
+      { formula: '1d8', type: 'vitality' },
+    ]);
+    expect(only('wall-of-virtue', 4).outcome(null).damage?.[0].formula).toBe('1d8');
+    expect(only('wall-of-virtue', 5).outcome(null).damage?.[0].formula).toBe('2d8');
+  });
+
+  it('pierces each move into a wall of thorns, 1d4 more each rank', () => {
+    expect(only('wall-of-thorns', 3).outcome(null).damage).toEqual([{ formula: '3d4', type: 'piercing' }]);
+    expect(only('wall-of-thorns', 5).outcome(null).damage?.[0].formula).toBe('5d4');
+  });
+
+  it('burns through a wall of radiance with a basic Fortitude save, 3d6 from 4th rank', () => {
+    const radiance = only('wall-of-radiance', 3);
+    expect(radiance.roll).toEqual({ kind: 'save', save: 'fortitude', basic: true });
+    expect(radiance.outcome(failure).damage).toEqual([{ formula: '2d6', type: 'fire' }]);
+    expect(radiance.outcome(success).multiplier).toBe(0.5);
+    expect(radiance.outcome(criticalFailure).multiplier).toBe(2);
+    expect(radiance.outcome(criticalSuccess).multiplier).toBe(0);
+    expect(only('wall-of-radiance', 4).outcome(failure).damage?.[0].formula).toBe('3d6');
+  });
+
+  it('turns a Strike on a wall of mirrors into 4d4 mental damage, basic Will', () => {
+    const mirrors = only('wall-of-mirrors', 7);
+    expect(mirrors.roll).toEqual({ kind: 'save', save: 'will', basic: true });
+    expect(mirrors.outcome(failure).damage).toEqual([{ formula: '4d4', type: 'mental' }]);
+  });
+
+  it('leaves a flier crossing a wall of wind to the GM, by degree', () => {
+    const wind = only('wall-of-wind', 3);
+    expect(wind.roll).toEqual({ kind: 'save', save: 'fortitude', basic: false });
+    expect(wind.outcome(criticalFailure).manual).toBe('fly.criticalFailure');
+    expect(wind.outcome(criticalFailure).damage).toBeNull();
+  });
+
+  it("strikes with the bulwark's limbs, 1d10 more each rank", () => {
+    const limbs = only('bonewall-bulwark', 3);
+    expect(limbs.roll).toEqual({ kind: 'attack' });
+    expect(limbs.outcome(success).damage).toEqual([{ formula: '3d10', type: 'bludgeoning' }]);
+    expect(limbs.outcome(criticalSuccess).multiplier).toBe(2);
+    expect(limbs.outcome(failure).multiplier).toBe(0);
+    expect(only('bonewall-bulwark', 5).outcome(success).damage?.[0].formula).toBe('5d10');
+  });
+
+  it("acts as the wall of flesh's chosen feature", () => {
+    expect(hazards('wall-of-flesh', 5)).toEqual([]);
+    expect(hazards('wall-of-flesh', 5, { choice: 'eyes' })).toEqual([]);
+    expect(specFor('wall-of-flesh')!.choices?.(5)).toEqual(['mouths', 'eyes', 'arms']);
+    const mouths = (rank: number) => only('wall-of-flesh', rank, { choice: 'mouths' }).outcome(success).damage?.[0].formula;
+    expect([mouths(5), mouths(6), mouths(7), mouths(9)]).toEqual(['2d6', '2d6', '3d6', '4d6']);
+    expect(only('wall-of-flesh', 5, { choice: 'mouths' }).roll).toEqual({ kind: 'attack' });
+    const arms = only('wall-of-flesh', 5, { choice: 'arms' });
+    expect(arms.roll).toEqual({ kind: 'save', save: 'reflex', basic: false });
+    expect(arms.outcome(success).effects).toEqual([]);
+    expect(arms.outcome(criticalSuccess).effects).toEqual([]);
+    expect(arms.outcome(failure).effects[0]).toMatchObject({
+      condition: { slug: 'grabbed' },
+      duration: { value: 1, unit: 'rounds' },
+    });
+    expect(arms.outcome(criticalFailure).effects[0].condition?.slug).toBe('restrained');
+  });
+
+  it("chills creatures in a wall of ice's remains, once a section has left some", () => {
+    expect(hazards('wall-of-ice', 5)).toEqual([]);
+    expect(only('wall-of-ice', 5, { remains: true }).outcome(null).damage).toEqual([{ formula: '2d6', type: 'cold' }]);
+    expect(only('wall-of-ice', 7, { remains: true }).outcome(null).damage?.[0].formula).toBe('3d6');
+    expect(specFor('wall-of-ice')!.remains?.damage?.(7)).toBe('3d6');
+  });
+
+  it('works a chromatic wall as its colour, 10 more damage at 7th rank, with the rolled penalty', () => {
+    expect(hazards('chromatic-wall', 5)).toEqual([]);
+    const red = only('chromatic-wall', 5, { color: 'red' });
+    expect(red.roll).toEqual({ kind: 'save', save: 'reflex', basic: true });
+    expect(red.outcome(failure).damage).toEqual([{ formula: '20', type: 'fire' }]);
+    expect(only('chromatic-wall', 7, { color: 'red' }).outcome(failure).damage).toEqual([{ formula: '30', type: 'fire' }]);
+    expect(only('chromatic-wall', 7, { color: 'green' }).outcome(success).damage).toEqual([{ formula: '10', type: 'poison' }]);
+    expect(only('chromatic-wall', 7, { color: 'violet', penalty: true }).roll).toEqual({
+      kind: 'save',
+      save: 'will',
+      basic: false,
+      penalty: -2,
+    });
+    expect(only('chromatic-wall', 7, { color: 'violet' }).outcome(criticalFailure).manual).toBe('planeShift');
+  });
+
+  it('has the text every hazard, effect and note shows', () => {
+    const degrees = [criticalFailure, failure, success, criticalSuccess, null];
+    const sample: Partial<HazardState>[] = [
+      {},
+      { color: 'blue' },
+      { color: 'indigo' },
+      { color: 'violet' },
+      { color: 'green' },
+      { choice: 'arms' },
+      { choice: 'mouths' },
+      { remains: true },
+    ];
+    for (const spec of SPECS.filter((candidate) => candidate.hazards)) {
+      for (const more of sample) {
+        for (const hazard of spec.hazards!(state(7, more))) {
+          for (const key of ['label', 'when', 'prompt'])
+            expect(lang.hazard[hazard.text]?.[key], `${hazard.text}.${key}`).toBeTypeOf('string');
+          for (const degree of degrees) {
+            const result = hazard.outcome(degree);
+            for (const effect of result.effects) {
+              for (const key of ['label', 'name', 'description'])
+                expect(lang.effect[effect.key]?.[key], `${effect.key}.${key}`).toBeTypeOf('string');
+            }
+            if (result.manual) {
+              const note = result.manual.split('.').reduce((node: any, part) => node?.[part], lang.outcome);
+              expect(note, result.manual).toBeTypeOf('string');
+            }
+          }
+        }
+      }
+    }
+    for (const option of specFor('wall-of-flesh')!.choices!(5)) expect(lang.flesh.choices[option]).toBeTypeOf('string');
   });
 });

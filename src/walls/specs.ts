@@ -1,4 +1,5 @@
 import { MODULE_ID } from '@/constants';
+import { arms, basicSave, chromatic, dice, noted, saveFor, strike, unsaved, type Hazard, type HazardState } from './hazards';
 
 export type Sense = 'none' | 'normal';
 
@@ -32,6 +33,8 @@ export interface WallSpec {
   baseRank: number;
   placement: Placement;
   lengthFeet: number;
+  /** Ranks where a fixed heightened entry changes the spell, each described under `<key>.heightened.<rank>`. */
+  heightened?: number[];
   /** A ring is offered as well as a line, at this rank and up. */
   ringFromRank?: number;
   ringRadiusFeet?: number;
@@ -39,9 +42,9 @@ export interface WallSpec {
   thick: boolean;
   senses: WallSenses;
   /** The wall has Hit Points, per section of `sectionFeet` or for the whole wall. */
-  defense?(rank: number, material?: string | null): Defense;
-  /** The materials the caster chooses between at this rank. */
-  materials?(rank: number): string[];
+  defense?(rank: number, choice?: string | null): Defense;
+  /** What the caster chooses between after placing at this rank: a metal, or a wall of flesh's feature. */
+  choices?(rank: number): string[];
   sectionFeet?: number;
   immunities?: string[];
   weaknesses?: { type: string; value: number }[];
@@ -56,11 +59,15 @@ export interface WallSpec {
     meltsInFire?: boolean;
   };
   light?: { bright: number; dim: number };
+  /** The damage, saves and attacks the wall deals to creatures, which the GM sends on cards. */
+  hazards?(state: HazardState): Hazard[];
   /** PF2e senses that see through a sight-blocking wall at this rank. */
   seeThrough?(rank: number): string[];
   /** Unseen: the GM sees it, and players once the GM reveals one of its tokens. */
   invisible?: boolean;
   style: Style;
+  /** A painted strip laid along the wall in place of its drawn style, `width` in grid squares. */
+  strip?: { src: string; width: number };
   img?: string;
 }
 
@@ -70,7 +77,14 @@ const BLOCKS_MOVE: WallSenses = { ...NONE, move: 'normal' };
 const BLOCKS_SIGHT: WallSenses = { ...NONE, sight: 'normal' };
 
 const asset = (name: string) => `modules/${MODULE_ID}/assets/${name}.webp`;
+const strip = (name: string, width: number) => ({ src: `modules/${MODULE_ID}/assets/strips/${name}.webp`, width });
 const above = (rank: number, base: number, every = 1) => Math.max(0, Math.floor((rank - base) / every));
+
+/** The cold damage dice of the ice a destroyed Wall of Ice section leaves. */
+const iceDice = (rank: number) => 2 + above(rank, 5, 2);
+
+/** Wall of Flesh grows one of these, chosen when it's cast. */
+export const FLESH_FEATURES = ['mouths', 'eyes', 'arms'] as const;
 
 /** The structure statistics of each metal Wall of Metal can be (GM Core, precious materials). */
 export const METALS = {
@@ -135,12 +149,14 @@ export const SPECS: WallSpec[] = [
     traits: ['earth'],
     remains: { tint: 0xffffff },
     style: { kind: 'solid', color: 0x8a7f72, edge: 0x3e3730 },
+    strip: strip('wall-of-stone', 0.45),
     img: asset('wall-of-stone'),
   },
   {
     slug: 'wall-of-shrubs',
     key: 'shrubs',
     baseRank: 1,
+    heightened: [3, 5],
     placement: 'line',
     lengthFeet: 60,
     ringFromRank: 5,
@@ -149,6 +165,7 @@ export const SPECS: WallSpec[] = [
     senses: NONE,
     difficult: (rank) => rank >= 3,
     style: { kind: 'band', color: 0x4f7a3a, alpha: 0.55 },
+    strip: strip('wall-of-shrubs', 1),
   },
   {
     slug: 'bonewall-bulwark',
@@ -159,23 +176,29 @@ export const SPECS: WallSpec[] = [
     thick: false,
     senses: BLOCKS_MOVE,
     defense: (rank) => ({ ac: 10, hardness: 0, hp: 30 + 10 * above(rank, 3) }),
+    hazards: ({ rank }) => [strike('limbs', [dice(3 + above(rank, 3), 10, 'bludgeoning')])],
     style: { kind: 'solid', color: 0xe6dcc3, edge: 0x6b5f4a },
+    strip: strip('bonewall-bulwark', 0.55),
     img: asset('bonewall-bulwark'),
   },
   {
     slug: 'wall-of-radiance',
     key: 'radiance',
     baseRank: 3,
+    heightened: [4],
     placement: 'line',
     lengthFeet: 60,
     thick: false,
     senses: NONE,
+    hazards: ({ rank }) => [basicSave('cross', 'fortitude', [dice(rank >= 4 ? 3 : 2, 6, 'fire')])],
     style: { kind: 'glow', color: 0xfff1a8, alpha: 0.85 },
+    img: 'icons/magic/light/beam-deflect-path-yellow.webp',
   },
   {
     slug: 'wall-of-shadow',
     key: 'shadow',
     baseRank: 3,
+    heightened: [5, 7],
     placement: 'line',
     lengthFeet: 60,
     thick: false,
@@ -196,7 +219,9 @@ export const SPECS: WallSpec[] = [
     immunities: CRIT_PRECISION,
     traits: ['plant', 'wood'],
     difficult: () => true,
+    hazards: ({ rank }) => [unsaved('enter', [dice(3 + above(rank, 3), 4, 'piercing')])],
     style: { kind: 'band', color: 0x3c5a2a, alpha: 0.75 },
+    strip: strip('wall-of-thorns', 1),
     img: asset('wall-of-thorns'),
   },
   {
@@ -210,7 +235,12 @@ export const SPECS: WallSpec[] = [
     thick: true,
     senses: NONE,
     light: { bright: 20, dim: 40 },
+    hazards: ({ rank }) => {
+      const count = 1 + above(rank, 3, 2);
+      return [unsaved('crossOrStart', [dice(count, 8, 'spirit'), dice(count, 8, 'vitality')])];
+    },
     style: { kind: 'band', color: 0xffe08a, alpha: 0.4 },
+    img: 'systems/pf2e/icons/spells/wall-of-virtue.webp',
   },
   {
     slug: 'wall-of-water',
@@ -221,6 +251,7 @@ export const SPECS: WallSpec[] = [
     thick: true,
     senses: NONE,
     style: { kind: 'band', color: 0x3a7cc8, alpha: 0.5 },
+    strip: strip('wall-of-water', 1),
   },
   {
     slug: 'wall-of-wind',
@@ -231,7 +262,9 @@ export const SPECS: WallSpec[] = [
     thick: true,
     senses: NONE,
     difficult: () => true,
+    hazards: () => [saveFor('fly', 'fortitude', noted('fly'))],
     style: { kind: 'band', color: 0xd4ecf2, alpha: 0.35 },
+    img: 'icons/magic/air/fog-gas-smoke-swirling-white.webp',
   },
   {
     slug: 'wall-of-fire',
@@ -243,7 +276,10 @@ export const SPECS: WallSpec[] = [
     ringRadiusFeet: 10,
     thick: true,
     senses: NONE,
+    hazards: ({ rank }) => [unsaved('crossOrStart', [dice(4 + above(rank, 4), 6, 'fire')])],
     style: { kind: 'band', color: 0xff6a1a, alpha: 0.6 },
+    strip: strip('wall-of-fire', 1),
+    img: 'icons/magic/fire/flame-burning-campfire-rocks.webp',
   },
   {
     slug: 'wall-of-mirrors',
@@ -256,6 +292,7 @@ export const SPECS: WallSpec[] = [
     sectionFeet: 10,
     defense: (rank) => ({ ac: 10, hardness: 10, hp: 40 + 10 * above(rank, 4) }),
     immunities: CRIT_PRECISION,
+    hazards: () => [basicSave('strike', 'will', [dice(4, 4, 'mental')])],
     style: { kind: 'solid', color: 0xd3deec, edge: 0x5f6d80 },
     img: asset('wall-of-mirrors'),
   },
@@ -263,6 +300,7 @@ export const SPECS: WallSpec[] = [
     slug: 'invisibility-curtain',
     key: 'curtain',
     baseRank: 4,
+    heightened: [7],
     placement: 'line',
     lengthFeet: 60,
     ringFromRank: 4,
@@ -276,12 +314,15 @@ export const SPECS: WallSpec[] = [
     slug: 'chromatic-wall',
     key: 'chromatic',
     baseRank: 5,
+    heightened: [7],
     placement: 'line',
     lengthFeet: 60,
     thick: false,
     senses: BLOCKS_SIGHT,
     light: { bright: 20, dim: 40 },
+    hazards: ({ rank, color, penalty }) => (color ? [chromatic(color, rank, penalty)] : []),
     style: { kind: 'glow', color: 0xff3b3b, alpha: 0.9 },
+    img: 'systems/pf2e/icons/spells/chromatic-wall.webp',
   },
   {
     slug: 'wall-of-flesh',
@@ -293,7 +334,13 @@ export const SPECS: WallSpec[] = [
     senses: SOLID,
     sectionFeet: 5,
     defense: (rank) => ({ ac: 10, hardness: 0, hp: 75 + 10 * above(rank, 5, 2) }),
+    choices: () => [...FLESH_FEATURES],
+    hazards: ({ rank, choice }) => {
+      if (choice === 'mouths') return [strike('mouths', [dice(1 + Math.ceil((rank - 4) / 2), 6, 'piercing')])];
+      return choice === 'arms' ? [arms()] : [];
+    },
     style: { kind: 'solid', color: 0xa8485a, edge: 0x4a1820 },
+    strip: strip('wall-of-flesh', 0.65),
     img: asset('wall-of-flesh'),
   },
   {
@@ -311,30 +358,35 @@ export const SPECS: WallSpec[] = [
     immunities: ['critical-hits', 'cold', 'precision'],
     weaknesses: [{ type: 'fire', value: 15 }],
     traits: ['cold', 'water'],
-    remains: { tint: 0xbfe4ff, damage: (rank) => `${2 + above(rank, 5, 2)}d6`, meltsInFire: true },
+    remains: { tint: 0xbfe4ff, damage: (rank) => `${iceDice(rank)}d6`, meltsInFire: true },
+    hazards: ({ rank, remains }) => (remains ? [unsaved('remains', [dice(iceDice(rank), 6, 'cold')])] : []),
     style: { kind: 'solid', color: 0xc4e8ff, edge: 0x4f86ab },
+    strip: strip('wall-of-ice', 0.45),
     img: asset('wall-of-ice'),
   },
   {
     slug: 'wall-of-metal',
     key: 'metal',
     baseRank: 6,
+    heightened: [7, 8, 9, 10],
     placement: 'line',
     lengthFeet: 60,
     thick: false,
     senses: SOLID,
     sectionFeet: 10,
-    defense: (rank, material) => metalFor(rank, material),
-    materials: metalsFor,
+    defense: (rank, choice) => metalFor(rank, choice),
+    choices: metalsFor,
     immunities: CRIT_PRECISION,
     traits: ['metal'],
     style: { kind: 'solid', color: 0x959ca5, edge: 0x383d44 },
+    strip: strip('wall-of-metal', 0.3),
     img: asset('wall-of-metal'),
   },
   {
     slug: 'interposing-earth',
     key: 'earth',
     baseRank: 1,
+    heightened: [4],
     placement: 'edges',
     lengthFeet: 5,
     thick: false,
@@ -352,7 +404,7 @@ export function specFor(slug: string | null | undefined): WallSpec | null {
   return (slug && BY_SLUG.get(slug)) || null;
 }
 
-export function hasHitPoints(spec: WallSpec): spec is WallSpec & { defense(rank: number, material?: string | null): Defense } {
+export function hasHitPoints(spec: WallSpec): spec is WallSpec & { defense(rank: number, choice?: string | null): Defense } {
   return !!spec.defense;
 }
 

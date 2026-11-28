@@ -90,6 +90,19 @@ export function pointsAlong(run: Point[], spacing: number): Point[] {
   return [pieces[0][0], ...pieces.map((piece) => piece.at(-1)!)];
 }
 
+/**
+ * Foundry screens each light's colour over the others, so a point that `overlap` lights reach takes
+ * `1 - (1 - alpha)^overlap`. Each light takes the share that brings that back to one light's `alpha`.
+ */
+export function overlapAlpha(alpha: number, overlap: number): number {
+  return overlap > 1 ? 1 - (1 - alpha) ** (1 / overlap) : alpha;
+}
+
+/** Lights `spacing` apart along a wall: how many reach one point beside it, within `reach`. */
+export function lightOverlap(count: number, reach: number, spacing: number): number {
+  return Math.max(1, Math.min(count, Math.floor((2 * reach) / spacing) + 1));
+}
+
 /** Foundry wall segments, [x0, y0, x1, y1] in whole pixels, joining legs that run straight on. */
 export function segmentsOf(run: Point[]): number[][] {
   const segments: [Point, Point][] = [];
@@ -276,4 +289,45 @@ export function cellsOf(path: Point[], step: number): Point[] {
   if (path.length) add(path[0]);
   for (const [, to] of gridSteps(path, step)) add(to);
   return [...cells.values()];
+}
+
+/**
+ * Splits a run at corners sharper than `maxTurn` degrees, so a textured strip doesn't pinch there.
+ * Each leg reaches `overlap` pixels past a corner it shares, covering the outside of the turn.
+ */
+export function ropeLegs(run: Point[], maxTurn = 35, overlap = 0): Point[][] {
+  const points = run.filter((point, index) => index === 0 || distance(run[index - 1], point) > 1e-6);
+  if (points.length < 3) return points.length === 2 ? [points] : [];
+  const legs: Point[][] = [[points[0]]];
+  for (let index = 1; index < points.length - 1; index++) {
+    const [a, b, c] = [points[index - 1], points[index], points[index + 1]];
+    const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
+    legs.at(-1)!.push(b);
+    if ((turn * 180) / Math.PI > maxTurn) legs.push([b]);
+  }
+  legs.at(-1)!.push(points.at(-1)!);
+  const reach = (from: Point, toward: Point): Point => {
+    const length = distance(from, toward);
+    return { x: from.x - ((toward.x - from.x) / length) * overlap, y: from.y - ((toward.y - from.y) / length) * overlap };
+  };
+  return legs.map((leg, index) => {
+    const out = [...leg];
+    if (overlap > 0 && index > 0) out[0] = reach(leg[0], leg[1]);
+    if (overlap > 0 && index < legs.length - 1) out[out.length - 1] = reach(leg.at(-1)!, leg.at(-2)!);
+    return out;
+  });
+}
+
+/** How far along a strip texture each point sits, counted in whole repeats from `offset`. */
+export function ropeU(points: Point[], repeat: number, offset = 0): number[] {
+  let travelled = offset;
+  return points.map((point, index) => {
+    if (index > 0) travelled += distance(points[index - 1], point);
+    return travelled / repeat;
+  });
+}
+
+/** A repeat length that fits a whole number of repeats into a closed loop, so the pattern meets itself. */
+export function fittedRepeat(length: number, repeat: number): number {
+  return length / Math.max(1, Math.round(length / repeat));
 }
