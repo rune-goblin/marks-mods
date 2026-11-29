@@ -320,7 +320,7 @@ function overToken(event: PointerEvent): boolean {
  * the pointer is over a token they stand aside and the click reaches the canvas.
  */
 function yieldToTokens(event: PointerEvent): void {
-  if (handleHeld || !canvas.ready || !game.user.isGM) return;
+  if (handleHeld || !game.ready || !canvas.ready || !game.user.isGM) return;
   document.getElementById(TRIGGER_LAYER_ID)?.classList.toggle('over-token', overToken(event));
 }
 
