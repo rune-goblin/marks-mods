@@ -34,6 +34,9 @@ registerSpellAreas();
 registerWalls();
 
 Hooks.once('init', () => {
+  // Set here, through Foundry's route, so the frames' CSS finds the served art under any route prefix.
+  const panel = foundry.utils.getRoute(`modules/${MODULE_ID}/assets/panel.webp`);
+  document.documentElement.style.setProperty(`--${MODULE_ID}-panel`, `url("${panel}")`);
   console.log(`${MODULE_ID} | init`);
 });
 

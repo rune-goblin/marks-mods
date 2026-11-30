@@ -3,7 +3,20 @@
   import type { RegionDocumentPF2e, TokenDocumentPF2e } from 'foundry-pf2e';
   import { hazardLabel, hazardSummary, sendHazard } from '@/walls/card';
   import type { Hazard } from '@/walls/hazards';
-  import { changeFlag, choiceLabel, chosen, hazardsOf, hex, localize as t, redraw, spellName, wallColor, wallOf, type SpellWall } from '@/walls/wall';
+  import {
+    changeFlag,
+    choiceFeature,
+    choiceLabel,
+    chosen,
+    hazardsOf,
+    hex,
+    localize as t,
+    redraw,
+    spellName,
+    wallColor,
+    wallOf,
+    type SpellWall,
+  } from '@/walls/wall';
   import type { SpellWallApp } from '@/ui/SpellWallApp';
   import Frame from '../prismatic/Frame.svelte';
 
@@ -26,7 +39,10 @@
   const color = $derived(wall ? hex(wallColor(wall)) : '#fff');
   const options = $derived(wall?.spec.choices?.(wall.flag.rank) ?? []);
   const current = $derived(wall ? chosen(wall) : null);
-  const needsDC = $derived(!!wall && wall.flag.dc === null && hazards.some((hazard) => hazard.roll?.kind === 'save'));
+  const feature = $derived(wall && current ? choiceFeature(wall, current) : null);
+  /** Only a save rolls against the DC; a spell attack uses the caster's modifier. */
+  const usesDC = $derived(hazards.some((hazard) => hazard.roll?.kind === 'save'));
+  const needsDC = $derived(!!wall && wall.flag.dc === null && usesDC);
 
   onMount(() => {
     // A section's remains are regions of their own, and they change what an ice wall can send.
@@ -90,18 +106,20 @@
   {#if wall}
     {@const shown = wall}
     <div class="dc">
-      <label for="{regionUuid}-dc">{t('panel.dc')}</label>
-      <input
-        id="{regionUuid}-dc"
-        type="number"
-        min="1"
-        step="1"
-        value={shown.flag.dc ?? ''}
-        placeholder="—"
-        onchange={changeDC}
-      />
-      {#if needsDC}
-        <span class="muted">{t('panel.needDC')}</span>
+      {#if usesDC}
+        <label for="{regionUuid}-dc">{t('panel.dc')}</label>
+        <input
+          id="{regionUuid}-dc"
+          type="number"
+          min="1"
+          step="1"
+          value={shown.flag.dc ?? ''}
+          placeholder="—"
+          onchange={changeDC}
+        />
+        {#if needsDC}
+          <span class="muted">{t('panel.needDC')}</span>
+        {/if}
       {/if}
       <span class="tools">
         <button type="button" class="plain" title={t('redraw')} aria-label={t('redraw')} onclick={() => redraw(shown)}>
@@ -120,6 +138,7 @@
             type="button"
             class={{ active: option === current }}
             aria-pressed={option === current}
+            data-tooltip={choiceFeature(shown, option) ?? undefined}
             onclick={() => changeFlag(shown, { choice: option })}
           >
             {choiceLabel(shown, option)}
@@ -128,13 +147,16 @@
       </div>
     {/if}
 
+    {#if feature}
+      <p class="feature">{feature}</p>
+    {/if}
+
     {#if hazards.length}
       <ul class="hazards" style:--wall={color}>
         {#each hazards as hazard (hazard.id)}
           {@const summary = hazardSummary(hazard)}
           {@const label = hazardLabel(hazard, shown.flag.color)}
           <li>
-            <span class="swatch" aria-hidden="true"></span>
             <span class="text">
               <span class="name">{label} <span class="roll">{summary.roll}</span></span>
               <span class="when">{t(`hazard.${hazard.text}.when`)}</span>
@@ -161,7 +183,7 @@
           <span class="muted">{t('panel.noTargets')}</span>
         {/if}
       </div>
-    {:else}
+    {:else if !feature}
       <p class="none">{none()}</p>
     {/if}
   {:else}
@@ -182,6 +204,12 @@
     display: flex;
     gap: 0.25rem;
     margin-left: auto;
+  }
+
+  .feature {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
   }
 
   .choices {
@@ -205,13 +233,8 @@
     padding: 0.375rem 0.25rem;
     border-top: 1px solid #ffffff14;
   }
-  .swatch {
-    flex: none;
-    align-self: stretch;
-    width: 0.375rem;
-    border-radius: 2px;
-    background: var(--wall);
-    box-shadow: 0 0 6px var(--wall);
+  .hazards .name {
+    color: color-mix(in srgb, var(--wall) 50%, #fff);
   }
   .text {
     display: flex;

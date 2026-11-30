@@ -27,7 +27,7 @@ export interface RegionWalls {
   lift(region: RegionDocumentPF2e): void;
   /** Rebuilds a dragged region's walls where it now stands, moved or not. */
   drop(region: RegionDocumentPF2e): void;
-  /** Brings a scene's walls in step with its regions, clearing walls whose region is gone. */
+  /** Clears a scene's walls whose region is gone. */
   sweep(scene: ScenePF2e): void;
 }
 
@@ -96,19 +96,26 @@ export function regionWalls(spec: RegionWallsSpec): RegionWalls {
     if (scene && game.users.activeGM?.isSelf) enqueue(scene, regionId, () => reconcile(scene, regionId));
   }
 
-  function sweep(scene: ScenePF2e): void {
+  function flaggedRegions(scene: ScenePF2e): Set<string> {
     const ids = new Set<string>();
-    for (const region of scene.regions) if (spec.owns(region as RegionDocumentPF2e)) ids.add(region.id);
     for (const wall of scene.walls.contents as unknown as WallLike[]) {
       const regionId = wall.flags[MODULE_ID]?.[spec.flag];
       if (typeof regionId === 'string') ids.add(regionId);
     }
-    for (const id of ids) sync(scene, id);
+    return ids;
+  }
+
+  function sweep(scene: ScenePF2e): void {
+    for (const id of flaggedRegions(scene)) if (!scene.regions.get(id)) sync(scene, id);
   }
 
   /** Catches up on walls missed while no GM was connected, and clears ones whose region is gone. */
   function syncAll(): void {
-    for (const scene of game.scenes as Iterable<ScenePF2e>) sweep(scene);
+    for (const scene of game.scenes as Iterable<ScenePF2e>) {
+      const ids = flaggedRegions(scene);
+      for (const region of scene.regions) if (spec.owns(region as RegionDocumentPF2e)) ids.add(region.id);
+      for (const id of ids) sync(scene, id);
+    }
   }
 
   return {

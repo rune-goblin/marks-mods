@@ -1,4 +1,5 @@
 import { DEGREE, type Degree } from '@/counteract/rules';
+import { pf2eSpellUuid } from '@/shared/spells';
 import {
   MINUTE,
   NOTHING,
@@ -19,8 +20,8 @@ import {
 
 /** Prismatic sphere functions as a prismatic wall shaped as a 10-foot burst. */
 export const KINDS = {
-  wall: { slug: 'prismatic-wall', rank: 8, img: 'systems/pf2e/icons/spells/prismatic-wall.webp' },
-  sphere: { slug: 'prismatic-sphere', rank: 9, img: 'systems/pf2e/icons/spells/prismatic-sphere.webp' },
+  wall: { slug: 'prismatic-wall', spellId: 'iL6TujgTCtRRa0Y0', rank: 8, img: 'systems/pf2e/icons/spells/prismatic-wall.webp' },
+  sphere: { slug: 'prismatic-sphere', spellId: 'PngDCmU0MXZkbu0v', rank: 9, img: 'systems/pf2e/icons/spells/prismatic-sphere.webp' },
 } as const;
 export type WallKind = keyof typeof KINDS;
 
@@ -61,7 +62,7 @@ export const SPELL_IDS = {
 export type SpellKey = keyof typeof SPELL_IDS;
 
 export function spellUuid(key: SpellKey): string {
-  return `Compendium.pf2e.spells-srd.Item.${SPELL_IDS[key]}`;
+  return pf2eSpellUuid(SPELL_IDS[key]);
 }
 
 export interface CheckDef {

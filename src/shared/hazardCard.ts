@@ -23,7 +23,7 @@ import { spellAt } from './regions';
 
 export interface RowView {
   label: string;
-  /** A CSS colour for the row's swatch. */
+  /** A CSS colour that tints the row. */
   color: string;
   roll: RollSpec | null;
   outcome(degree: Degree | null): Outcome;
@@ -248,8 +248,6 @@ function rowElement(message: ChatMessagePF2e, card: Card, index: number): HTMLEl
   element.className = 'row';
   element.style.setProperty('--layer', view.color);
 
-  const swatch = document.createElement('span');
-  swatch.className = 'swatch';
   const text = document.createElement('div');
   text.className = 'text';
   const name = document.createElement('strong');
@@ -283,7 +281,7 @@ function rowElement(message: ChatMessagePF2e, card: Card, index: number): HTMLEl
       text.append(note);
     }
   }
-  element.append(swatch, text);
+  element.append(text);
 
   if (!result) {
     if (mayRoll(card, view)) {

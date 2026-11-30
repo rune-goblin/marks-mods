@@ -11,6 +11,7 @@
   } from '@/prismatic/wall';
   import { SPECS, hasHitPoints, type WallSpec } from '@/walls/specs';
   import { clearSpellWalls, localize as t, placeSpellWall, spellName, wallsOn } from '@/walls/wall';
+  import { openSpell, pf2eSpellUuid } from '@/shared/spells';
   import { PrismaticWallApp } from '@/ui/PrismaticWallApp';
   import { SpellWallApp } from '@/ui/SpellWallApp';
   import type { WallTesterApp } from '@/ui/WallTesterApp';
@@ -40,7 +41,9 @@
     return [...byRank].map(([rank, members]) => ({ rank, rows: members }));
   });
 
-  type Placed = { id: string; name: string; rank: number; region: RegionDocumentPF2e; open: () => void };
+  type Placed = { id: string; name: string; rank: number; spellId: string; region: RegionDocumentPF2e; open: () => void };
+
+  const spellIdOf = (row: Row) => ('kind' in row ? KINDS[row.kind].spellId : row.spec.spellId);
 
   /** Bumped by region changes, so the list of placed walls reads the scene afresh. */
   let version = $state(0);
@@ -61,6 +64,7 @@
       id: wall.region.id,
       name: spellName(wall.spec),
       rank: wall.flag.rank,
+      spellId: wall.spec.spellId,
       region: wall.region,
       open: () => void SpellWallApp.open(wall),
     }));
@@ -68,6 +72,7 @@
       id: wall.region.id,
       name: wallName(wall),
       rank: KINDS[wall.kind].rank,
+      spellId: KINDS[wall.kind].spellId,
       region: wall.region,
       open: () => void PrismaticWallApp.open(wall),
     }));
@@ -109,7 +114,9 @@
       window: { title: t('tester.clear') },
       content: `<p>${t('tester.clearConfirm')}</p>`,
     });
-    if (confirmed) await Promise.all([clearSpellWalls(scene), clearPrismaticWalls(scene)]);
+    if (!confirmed) return;
+    clearSpellWalls(scene);
+    await clearPrismaticWalls(scene);
   }
 </script>
 
@@ -122,7 +129,14 @@
       {#each group.rows as row (row.name)}
         <li>
           <div class="head">
-            <span class="name">{row.name}</span>
+            <button
+              type="button"
+              class="plain link name"
+              title={t('tester.openSpell', { name: row.name })}
+              onclick={() => openSpell(pf2eSpellUuid(spellIdOf(row)))}
+            >
+              {row.name}
+            </button>
             <span class="actions">
               {#if 'kind' in row}
                 <button type="button" onclick={() => placePrismatic(row.kind)}>
@@ -182,7 +196,14 @@
       <ul>
         {#each placed as wall (wall.id)}
           <li>
-            <span class="name">{wall.name}</span>
+            <button
+              type="button"
+              class="plain link name"
+              title={t('tester.openSpell', { name: wall.name })}
+              onclick={() => openSpell(pf2eSpellUuid(wall.spellId))}
+            >
+              {wall.name}
+            </button>
             <span class="muted rank">{wall.rank}</span>
             <button type="button" class="plain" title={t('tester.find')} aria-label={t('tester.find')} onclick={() => find(wall.region)}>
               <i class="fa-solid fa-location-crosshairs" inert></i>
@@ -286,6 +307,27 @@
     font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* `button.plain.link` outranks the frame's shared button rules. */
+  button.plain.link {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    height: auto;
+    margin-right: auto;
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #e8e8f0;
+    font-size: inherit;
+    font-weight: 700;
+    text-align: left;
+  }
+  button.plain.link:hover:not(:disabled) {
+    background: none;
+    color: #fff;
+    text-decoration: underline;
   }
 
   .ranks {

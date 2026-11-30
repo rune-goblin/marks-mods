@@ -41,9 +41,12 @@
 <style>
   .frame {
     width: 28rem;
-    border-radius: 6px;
-    background: color-mix(in srgb, #0b0b14 94%, transparent);
-    border: 1px solid color-mix(in srgb, var(--marks-mods-accent) 55%, #000);
+    /* The panel is 9-sliced: its filigree band, 112px of the 1024px art, becomes a 28px border
+       around the content, which keeps its own width. */
+    box-sizing: content-box;
+    border: 28px solid transparent;
+    border-image: var(--marks-mods-panel) 112 fill / 28px round;
+    background: #0f0d16;
     box-shadow: 0 2px 10px #000a;
     backdrop-filter: blur(3px);
     color: #e8e8f0;

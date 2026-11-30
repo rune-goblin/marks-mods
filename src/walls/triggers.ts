@@ -1,5 +1,6 @@
 import type { ScenePF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
+import { artOf } from './specs';
 import { localize, spellName, standing, wallColor, hex, wallsOn, type SpellWall } from './wall';
 
 const LAYER_ID = `${MODULE_ID}-wall-triggers`;
@@ -64,7 +65,7 @@ export function syncTriggers(): void {
       top: `${anchor.y - size / 2}px`,
       width: `${size}px`,
       height: `${size}px`,
-      backgroundImage: `url("${wall.spec.img ?? 'icons/svg/wall.svg'}")`,
+      backgroundImage: `url("${artOf(wall.spec, wall.flag.choice).img ?? 'icons/svg/wall.svg'}")`,
     });
     button.style.setProperty('--wall', hex(wallColor(wall)));
     return [button];

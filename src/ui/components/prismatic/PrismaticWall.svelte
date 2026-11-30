@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { RegionDocumentPF2e, TokenDocumentPF2e } from 'foundry-pf2e';
   import { sendSaves } from '@/prismatic/card';
+  import { openSpell } from '@/shared/spells';
   import { CHECKS, LAYERS, activeLayers, nextToCounteract, spellUuid, type CheckId, type LayerId } from '@/prismatic/rules';
   import { localize as t, redrawWall, setDC, setLayer, spellName, wallName, wallOf, type Wall } from '@/prismatic/wall';
   import type { PrismaticWallApp } from '@/ui/PrismaticWallApp';
@@ -54,11 +55,6 @@
     if (!wall) return;
     const value = Number((event.currentTarget as HTMLInputElement).value);
     await setDC(wall, Number.isInteger(value) && value > 0 ? value : null);
-  }
-
-  async function openSpell(uuid: string): Promise<void> {
-    const item = await fromUuid(uuid);
-    if (item && 'sheet' in item) await (item.sheet as { render(options: object): unknown }).render({ force: true });
   }
 
   async function send(checks: CheckId[]): Promise<void> {
@@ -127,7 +123,6 @@
               onchange={(event) => toggle(layer, event.currentTarget.checked)}
             />
             <span class="box" aria-hidden="true"><i class="fa-solid fa-check" inert></i></span>
-            <span class="swatch" aria-hidden="true"></span>
             <span class="label">
               <span class="name">
                 {t(`layer.${layer}`)}
@@ -249,13 +244,8 @@
     outline: 2px solid #fff;
     outline-offset: 1px;
   }
-  .swatch {
-    flex: none;
-    width: 0.375rem;
-    height: 2rem;
-    border-radius: 2px;
-    background: var(--layer);
-    box-shadow: 0 0 6px var(--layer);
+  .layers .name {
+    color: color-mix(in srgb, var(--layer) 55%, #fff);
   }
   .label {
     display: flex;

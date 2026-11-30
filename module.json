@@ -28,14 +28,16 @@
       "name": "macros",
       "label": "Mark's Mods Macros",
       "path": "packs/macros",
-      "type": "Macro"
+      "type": "Macro",
+      "banner": "modules/marks-mods/assets/banners/macros.webp"
     },
     {
       "name": "effects",
       "label": "Mark's Mods Effects",
       "path": "packs/effects",
       "type": "Item",
-      "system": "pf2e"
+      "system": "pf2e",
+      "banner": "modules/marks-mods/assets/banners/effects.webp"
     }
   ],
   "relationships": {

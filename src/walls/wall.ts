@@ -23,6 +23,7 @@ import {
 } from './rules';
 import {
   CHROMATIC_COLORS,
+  artOf,
   CHROMATIC_HEX,
   chromaticColor,
   hasHitPoints,
@@ -299,6 +300,10 @@ function isActiveGM(): boolean {
 /** One shared hazard holds a spell's statistics; each section's token carries its rank's own. */
 async function hazardActor(spec: WallSpec): Promise<ActorPF2e | null> {
   const existing = (game.actors.contents as ActorPF2e[]).find((actor) => actor.flags[MODULE_ID]?.[ACTOR_FLAG] === spec.slug);
+  // A hazard made before its spell's art changed takes the new art.
+  if (existing && spec.img && existing.img !== spec.img) {
+    await existing.update({ img: spec.img, prototypeToken: { texture: { src: spec.img } } } as never);
+  }
   if (existing || !hasHitPoints(spec)) return existing ?? null;
   const defense = spec.defense(spec.baseRank);
   const img = spec.img ?? 'icons/svg/wall.svg';
@@ -366,7 +371,7 @@ function tokenData(wall: SpellWall, actor: ActorPF2e, index: number): object {
     height: TOKEN_SIZE,
     // The GM reveals an unseen wall's token once the party knows it's there.
     hidden: !!spec.invisible,
-    texture: { src: actor.img },
+    texture: { src: artOf(spec, wall.flag.choice).img ?? actor.img },
     disposition: CONST.TOKEN_DISPOSITIONS.NEUTRAL,
     displayBars: CONST.TOKEN_DISPLAY_MODES.HOVER,
     displayName: CONST.TOKEN_DISPLAY_MODES.HOVER,
@@ -407,13 +412,15 @@ async function syncTokens(scene: ScenePF2e, wall: SpellWall): Promise<void> {
       continue;
     }
     const center = runMidpoint(run);
-    if (samePoint(tokenCenter(token, step), center)) continue;
     const size = step * token.width;
+    const changes: Record<string, unknown> = {};
+    if (!samePoint(tokenCenter(token, step), center)) Object.assign(changes, { x: center.x - size / 2, y: center.y - size / 2 });
+    // The art follows the caster's choice, as Wall of Flesh's does.
+    const img = artOf(wall.spec, wall.flag.choice).img;
+    if (img && token.texture.src !== img) changes['texture.src'] = img;
+    if (!Object.keys(changes).length) continue;
     // v14 constrains even API moves, and the wall's own Foundry walls would stop its tokens.
-    await token.update(
-      { x: center.x - size / 2, y: center.y - size / 2 },
-      { animate: false, constrainOptions: FREE_MOVE, [MODULE_ID]: { sync: true } } as never,
-    );
+    await token.update(changes, { animate: false, constrainOptions: FREE_MOVE, [MODULE_ID]: { sync: true } } as never);
   }
   if (gone.length) await scene.deleteEmbeddedDocuments('Token', gone);
   await syncStats(tokens.filter((token) => !gone.includes(token.id)), wall);
@@ -596,18 +603,69 @@ async function markDown(scene: ScenePF2e, ref: SectionRef): Promise<void> {
   const down = [...wall.flag.down, ref.index];
   // With every section fallen the spell is over, unless remains still mark where it stood.
   if (!wall.spec.remains && wall.sections.every((_, index) => down.includes(index))) {
-    await wall.region.delete();
+    await dismissWall(scene, wall.region.id);
     return;
   }
   await wall.region.update({ flags: { [MODULE_ID]: { [REGION_FLAG]: { down } } } });
 }
 
+/** `dismiss` marks a wall being removed whole, its section tokens first and then its region. */
+interface DismissOptions {
+  [MODULE_ID]?: { dismiss?: boolean };
+}
+
 /** A section token removed by hand takes its stretch of wall with it. */
-function onDeleteToken(token: TokenDocumentPF2e): void {
+function onDeleteToken(token: TokenDocumentPF2e, options: DismissOptions): void {
   const scene = token.parent as ScenePF2e | null;
   const ref = sectionRef(token);
-  if (!scene || !ref || !isActiveGM()) return;
+  if (!scene || !ref || !isActiveGM() || options[MODULE_ID]?.dismiss) return;
   enqueue(scene, ref.region, () => markDown(scene, ref));
+}
+
+/**
+ * Removes a wall whole: its section tokens, then its region. Foundry's active GM updates the tokens
+ * inside a deleted region, so tokens deleted after their region race that update. Runs in the wall's queue.
+ */
+async function dismissWall(scene: ScenePF2e, regionId: string): Promise<void> {
+  const options = { [MODULE_ID]: { dismiss: true } };
+  const tokens = sectionTokens(scene, regionId).map((token) => token.id);
+  if (tokens.length) await scene.deleteEmbeddedDocuments('Token', tokens, options as never);
+  if (scene.regions.has(regionId)) await scene.deleteEmbeddedDocuments('Region', [regionId], options as never);
+}
+
+type DismissRequest = { type: 'walls-dismiss'; sceneId: string; regionIds: string[] };
+
+/** Only the active GM removes walls, each in its own queue; anyone else asks it. */
+function dismiss(scene: ScenePF2e, regionIds: string[]): void {
+  if (isActiveGM()) {
+    for (const regionId of regionIds) enqueue(scene, regionId, () => dismissWall(scene, regionId));
+    return;
+  }
+  const gm = game.users.activeGM;
+  if (!gm) {
+    warn('noGMDismiss');
+    return;
+  }
+  const request: DismissRequest = { type: 'walls-dismiss', sceneId: scene.id, regionIds };
+  game.socket.emit(CHANNEL, request, { recipients: [gm.id] });
+}
+
+function onDismissRequest(message: Partial<DismissRequest>, senderId: string): void {
+  const scene = game.scenes.get(message.sceneId ?? '') as ScenePF2e | undefined;
+  const sender = game.users.get(senderId);
+  if (!scene || !sender || !Array.isArray(message.regionIds)) return;
+  const allowed = message.regionIds.filter((regionId) => {
+    const region = scene.regions.get(regionId);
+    return !!region && (sender.isGM || region.testUserPermission(sender, 'OWNER'));
+  });
+  dismiss(scene, allowed);
+}
+
+function onPreDeleteRegion(region: RegionDocumentPF2e, options: DismissOptions): boolean | void {
+  const scene = region.parent as ScenePF2e | null;
+  if (!scene || options[MODULE_ID]?.dismiss || !wallOf(region) || !sectionTokens(scene, region.id).length) return;
+  dismiss(scene, [region.id]);
+  return false;
 }
 
 /** A wall along square borders falls into the squares on both sides; any other into the band it stood on. */
@@ -778,6 +836,7 @@ function onFlagRequest(message: Partial<FlagRequest>, senderId: string): void {
 
 function onSocket(message: { type?: string } & Partial<CreateRequest> & Partial<FlagRequest>, senderId: string): void {
   if (message.type === 'walls-flag' && isActiveGM()) onFlagRequest(message, senderId);
+  if (message.type === 'walls-dismiss' && isActiveGM()) onDismissRequest(message as Partial<DismissRequest>, senderId);
   if (message.type !== 'walls-create' || !isActiveGM()) return;
   const scene = game.scenes.get(message.sceneId ?? '') as ScenePF2e | undefined;
   const flag = readFlag((message.data as { flags?: Record<string, Record<string, unknown>> })?.flags?.[MODULE_ID]?.[REGION_FLAG]);
@@ -833,12 +892,12 @@ function sweepOrphans(scene: ScenePF2e): void {
   spellWalls.sweep(scene);
 }
 
-/** Removes every spell wall from a scene, with whatever their fallen sections left. */
-export async function clearSpellWalls(scene: ScenePF2e): Promise<void> {
-  const ids = scene.regions.contents
-    .filter((region) => region.flags[MODULE_ID]?.[REGION_FLAG] || region.flags[MODULE_ID]?.[REMAINS_FLAG])
-    .map((region) => region.id);
-  if (ids.length) await scene.deleteEmbeddedDocuments('Region', ids);
+/**
+ * Removes every spell wall from a scene, with whatever their fallen sections left. Each wall's rubble
+ * goes in its own clean-up, after its tokens; the sweep takes rubble whose wall was already gone.
+ */
+export function clearSpellWalls(scene: ScenePF2e): void {
+  dismiss(scene, wallsOn(scene).map((wall) => wall.region.id));
   sweepOrphans(scene);
 }
 
@@ -971,6 +1030,12 @@ export function choiceLabel(wall: SpellWall, option: string): string {
   });
 }
 
+/** What a choice does, as the spell states it, for a choice with more to it than its statistics. */
+export function choiceFeature(wall: SpellWall, option: string): string | null {
+  const path = `${MODULE_ID}.walls.${wall.spec.key}.features.${option}`;
+  return game.i18n.has(path) ? game.i18n.localize(path) : null;
+}
+
 /** The choice in force: the caster's, or the metal a wall of metal stands as until they choose. */
 export function chosen(wall: SpellWall): string | null {
   const defense = wall.spec.defense?.(wall.flag.rank, wall.flag.choice) as { material?: string } | undefined;
@@ -989,12 +1054,13 @@ function addChoiceButtons(message: ChatMessagePF2e, html: HTMLElement): void {
     group.textContent = current ? label(current) : '';
   } else {
     for (const option of wall.spec.choices(wall.flag.rank)) {
-      group.append(
-        cardButton(label(option), () => {
-          void changeFlag(wall, { choice: option });
-          for (const button of group.querySelectorAll('button')) button.disabled = true;
-        }),
-      );
+      const button = cardButton(label(option), () => {
+        void changeFlag(wall, { choice: option });
+        for (const each of group.querySelectorAll('button')) each.disabled = true;
+      });
+      const feature = choiceFeature(wall, option);
+      if (feature) button.dataset.tooltip = feature;
+      group.append(button);
     }
   }
   content.append(group);
@@ -1068,6 +1134,7 @@ export function registerWalls(): void {
   Hooks.on('deleteRegion', onRegionChange);
   Hooks.on('updateToken', onUpdateToken);
   Hooks.on('deleteToken', onDeleteToken);
+  Hooks.on('preDeleteRegion', onPreDeleteRegion);
   Hooks.on('drawToken', onDrawToken);
   Hooks.on('updateActor', onUpdateActor);
   Hooks.on('renderTokenHUD', onRenderTokenHUD);

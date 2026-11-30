@@ -52,7 +52,7 @@ export function hazardLabel(hazard: Hazard, color: ChromaticColor | null): strin
   return hazard.text === 'pass' && color ? localize(`colors.${color}`) : localize(`hazard.${hazard.text}.label`);
 }
 
-function swatch(slug: string, color: ChromaticColor | null): string {
+function tint(slug: string, color: ChromaticColor | null): string {
   return hex(color ? CHROMATIC_HEX[color] : (specFor(slug)?.style.color ?? 0xffffff));
 }
 
@@ -69,7 +69,7 @@ const source: HazardSource<WallCard> = {
     if (!hazard) return null;
     return {
       label: hazardLabel(hazard, flag.color),
-      color: swatch(flag.slug, flag.color),
+      color: tint(flag.slug, flag.color),
       roll: hazard.roll,
       outcome: hazard.outcome,
     };

@@ -1,7 +1,7 @@
 import type { RegionDocumentPF2e, ScenePF2e, TokenDocumentPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
 import { CHUNK_FRAMES, fittedRepeat, pathLength, scatterAlong, stripMesh, type Path } from './rules';
-import { specFor } from './specs';
+import { artOf, specFor } from './specs';
 import { isRemains, isSectionToken, remainsOn, remainsWidth, shownTo, standingPaths, wallColor, wallOf, wallsOn, type SpellWall } from './wall';
 
 type Graphics = foundry.canvas.primary.PrimaryGraphics;
@@ -110,7 +110,7 @@ function stripOf(texture: PIXI.Texture, path: Path, width: number, repeat: numbe
 }
 
 function drawStrip(container: Graphics, wall: SpellWall, texture: PIXI.Texture): void {
-  const width = wall.spec.strip!.width * canvas.dimensions.size;
+  const width = artOf(wall.spec, wall.flag.choice).strip!.width * canvas.dimensions.size;
   const natural = (width * texture.width) / texture.height;
   for (const path of standingPaths(wall)) {
     const repeat = path.closed ? fittedRepeat(pathLength(path), natural) : natural;
@@ -121,7 +121,12 @@ function drawStrip(container: Graphics, wall: SpellWall, texture: PIXI.Texture):
 async function drawWalls(scene: ScenePF2e): Promise<void> {
   const turn = ++drawn;
   const walls = wallsOn(scene).filter(shownTo);
-  const textures = await Promise.all(walls.map((wall) => (wall.spec.strip ? stripTexture(wall.spec.strip.src) : null)));
+  const textures = await Promise.all(
+    walls.map((wall) => {
+      const art = artOf(wall.spec, wall.flag.choice).strip;
+      return art ? stripTexture(art.src) : null;
+    }),
+  );
   if (turn !== drawn || canvas.scene !== scene) return;
   if (!wallLayer || wallLayer.destroyed) wallLayer = layer(0);
   wallLayer.clear();

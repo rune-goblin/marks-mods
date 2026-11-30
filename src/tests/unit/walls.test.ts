@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   capSteps,
@@ -27,7 +27,7 @@ import {
 } from '@/walls/rules';
 import { DEGREE } from '@/counteract/rules';
 import type { HazardState } from '@/walls/hazards';
-import { SPECS, chromaticColor, hasHitPoints, levelForRank, metalFor, metalsFor, rankOf, specFor } from '@/walls/specs';
+import { SPECS, artOf, chromaticColor, hasHitPoints, levelForRank, metalFor, metalsFor, rankOf, specFor } from '@/walls/specs';
 
 const S = 100;
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => samePoint(a, b, 1e-6);
@@ -535,5 +535,33 @@ describe('hazards', () => {
       }
     }
     for (const option of specFor('wall-of-flesh')!.choices!(5)) expect(lang.flesh.choices[option]).toBeTypeOf('string');
+  });
+});
+
+describe('spell links', () => {
+  it('names a PF2e spell for every wall', () => {
+    for (const spec of SPECS) expect(spec.spellId, spec.slug).toMatch(/^[A-Za-z0-9]{16}$/);
+  });
+});
+
+describe('wall of flesh art', () => {
+  const flesh = specFor('wall-of-flesh')!;
+  const onDisk = (served: string) => existsSync(new URL(`../../../${served.replace(/^modules\/[^/]+\//, '')}`, import.meta.url));
+
+  it('shows arms until the caster chooses', () => {
+    expect(artOf(flesh, null)).toEqual(artOf(flesh, 'arms'));
+  });
+
+  it('shows each feature in its own art, on disk, with its rules text', () => {
+    const seen = new Set<string>();
+    for (const feature of flesh.choices!(5)) {
+      const { img, strip } = artOf(flesh, feature);
+      expect(img, feature).toContain(feature);
+      expect(onDisk(img!), img).toBe(true);
+      expect(onDisk(strip!.src), strip!.src).toBe(true);
+      seen.add(img!);
+      expect(lang.flesh.features[feature], feature).toBeTypeOf('string');
+    }
+    expect(seen.size).toBe(3);
   });
 });

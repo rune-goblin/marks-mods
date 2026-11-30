@@ -420,6 +420,7 @@
         "draw": "Draw",
         "burst": "Burst",
         "search": "Search spells",
+        "openSpell": "Open {name}",
         "noMatch": "No spell matches \u201c{query}\u201d.",
         "onScene": "On this scene",
         "noneOnScene": "No spell walls on this scene.",
@@ -437,6 +438,7 @@
         "noScene": "Open a scene first.",
         "squareGrid": "This wall follows the grid, so it needs a square grid.",
         "noGM": "A GM must be connected to build the wall.",
+        "noGMDismiss": "A GM must be connected to remove the wall.",
         "unknown": "No spell wall has that name."
       },
       "force": {
@@ -511,7 +513,12 @@
           "eyes": "Eyes",
           "arms": "Arms"
         },
-        "noHazard": "Choose the wall's feature. Its eyes deal no damage and call for no save."
+        "noHazard": "Choose the wall's feature.",
+        "features": {
+          "mouths": "The mouths Strike any creature that ends its turn within 5 feet of the wall, using the caster's spell attack modifier. They can drink potions: a healing potion restores the wall's Hit Points, and no effect can give it the ability to move. The GM decides which other potions affect it.",
+          "eyes": "The caster sees through the wall's eyes, with a +2 circumstance bonus to visual Perception checks within the wall's line of sight. The caster can use the eyes to determine line of sight for ranged attacks and spells, and has no line of effect through the wall.",
+          "arms": "Any creature that ends its turn within 5 feet of the wall attempts a Reflex save against the caster's spell DC. On a failure it's grabbed by the wall for 1 round or until it Escapes; on a critical failure it's restrained instead."
+        }
       },
       "ice": {
         "name": "Wall of Ice",

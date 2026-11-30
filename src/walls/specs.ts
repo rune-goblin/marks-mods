@@ -27,6 +27,8 @@ export type Style =
   | { kind: 'glow'; color: number; alpha: number };
 
 export interface WallSpec {
+  /** The spell's id in PF2e's spell compendium. */
+  spellId: string;
   slug: string;
   /** The lang key under `marks-mods.walls`. */
   key: string;
@@ -67,8 +69,15 @@ export interface WallSpec {
   invisible?: boolean;
   style: Style;
   /** A painted strip laid along the wall in place of its drawn style, `width` in grid squares. */
-  strip?: { src: string; width: number };
+  strip?: StripArt;
   img?: string;
+  /** Art that shows the caster's choice, in place of `img` and `strip`. */
+  art?(choice: string | null): { img: string; strip: StripArt };
+}
+
+export interface StripArt {
+  src: string;
+  width: number;
 }
 
 const NONE: WallSenses = { move: 'none', sight: 'none', light: 'none', sound: 'none' };
@@ -82,6 +91,10 @@ const above = (rank: number, base: number, every = 1) => Math.max(0, Math.floor(
 
 /** The cold damage dice of the ice a destroyed Wall of Ice section leaves. */
 const iceDice = (rank: number) => 2 + above(rank, 5, 2);
+
+export function artOf(spec: WallSpec, choice: string | null): { img?: string; strip?: StripArt } {
+  return spec.art?.(choice) ?? { img: spec.img, strip: spec.strip };
+}
 
 /** Wall of Flesh grows one of these, chosen when it's cast. */
 export const FLESH_FEATURES = ['mouths', 'eyes', 'arms'] as const;
@@ -122,6 +135,7 @@ const CRIT_PRECISION = ['critical-hits', 'precision'];
 export const SPECS: WallSpec[] = [
   {
     slug: 'wall-of-force',
+    spellId: '7Iela4GgVeO3LfAo',
     key: 'force',
     baseRank: 6,
     placement: 'line',
@@ -137,6 +151,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-stone',
+    spellId: 'kOa055FIrO9Smnya',
     key: 'stone',
     baseRank: 5,
     placement: 'edges',
@@ -154,6 +169,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-shrubs',
+    spellId: 'MMIPT6jfwHfLPkm5',
     key: 'shrubs',
     baseRank: 1,
     heightened: [3, 5],
@@ -169,6 +185,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'bonewall-bulwark',
+    spellId: '11pQoPJpSH2jp7h6',
     key: 'bonewall',
     baseRank: 3,
     placement: 'line',
@@ -183,6 +200,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-radiance',
+    spellId: 'HWrNMQENi9WSGbnF',
     key: 'radiance',
     baseRank: 3,
     heightened: [4],
@@ -196,6 +214,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-shadow',
+    spellId: 'DeF63UTmr7rchF60',
     key: 'shadow',
     baseRank: 3,
     heightened: [5, 7],
@@ -208,6 +227,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-thorns',
+    spellId: 'KsWhliKfUs3IpW3c',
     key: 'thorns',
     baseRank: 3,
     placement: 'line',
@@ -226,6 +246,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-virtue',
+    spellId: 'ZJOQBqkNErZu1QAa',
     key: 'virtue',
     baseRank: 3,
     placement: 'line',
@@ -244,6 +265,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-water',
+    spellId: 'LNOwaJAkCfsgTKgV',
     key: 'water',
     baseRank: 3,
     placement: 'line',
@@ -255,6 +277,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-wind',
+    spellId: 'it4ZsAi6XgvGcodc',
     key: 'wind',
     baseRank: 3,
     placement: 'squares',
@@ -268,6 +291,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-fire',
+    spellId: 'IarZrgCeaiUqOuRu',
     key: 'fire',
     baseRank: 4,
     placement: 'line',
@@ -283,6 +307,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-mirrors',
+    spellId: 'eONVFSbBiqaDLGey',
     key: 'mirrors',
     baseRank: 4,
     placement: 'line',
@@ -298,6 +323,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'invisibility-curtain',
+    spellId: 'a8xXWCQhIR7o6IvP',
     key: 'curtain',
     baseRank: 4,
     heightened: [7],
@@ -312,6 +338,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'chromatic-wall',
+    spellId: 'forsqeofEszBNtLq',
     key: 'chromatic',
     baseRank: 5,
     heightened: [7],
@@ -326,6 +353,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-flesh',
+    spellId: 'ZLLY6ThJXCCrO0rL',
     key: 'flesh',
     baseRank: 5,
     placement: 'line',
@@ -340,11 +368,17 @@ export const SPECS: WallSpec[] = [
       return choice === 'arms' ? [arms()] : [];
     },
     style: { kind: 'solid', color: 0xa8485a, edge: 0x4a1820 },
-    strip: strip('wall-of-flesh', 0.65),
-    img: asset('wall-of-flesh'),
+    strip: strip('wall-of-flesh-arms', 0.65),
+    img: asset('wall-of-flesh-arms'),
+    art: (choice) => {
+      // The wall shows arms until the caster chooses.
+      const feature = FLESH_FEATURES.find((option) => option === choice) ?? 'arms';
+      return { img: asset(`wall-of-flesh-${feature}`), strip: strip(`wall-of-flesh-${feature}`, 0.65) };
+    },
   },
   {
     slug: 'wall-of-ice',
+    spellId: 'R5FHRv7VqyRnxg2t',
     key: 'ice',
     baseRank: 5,
     placement: 'line',
@@ -366,6 +400,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'wall-of-metal',
+    spellId: 'CB5TlGv5ZghtMifi',
     key: 'metal',
     baseRank: 6,
     heightened: [7, 8, 9, 10],
@@ -384,6 +419,7 @@ export const SPECS: WallSpec[] = [
   },
   {
     slug: 'interposing-earth',
+    spellId: 'HokKyQl5g655xx9U',
     key: 'earth',
     baseRank: 1,
     heightened: [4],
