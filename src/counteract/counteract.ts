@@ -22,6 +22,7 @@ import {
   isSpellEffect,
   levelBasedDC,
   levelForRank,
+  linkedUuids,
   rankForLevel,
   readCounteractCard,
   skillCounteractRank,
@@ -46,21 +47,40 @@ export interface SpellSource {
   castRank: number;
   slotId?: number;
   slots: number;
-  /** Every slot or use is gone; only a GM sees it, and casting it costs nothing. */
+  modifier: number;
+  /** Every slot or use is gone, so counteracting with it spends nothing. */
   spent: boolean;
   flagged: boolean;
   counteracts: boolean;
 }
 
 export interface SkillSource {
-  kind: 'skill';
+  kind: 'skill' | 'save';
   key: string;
   slug: string;
   label: string;
   modifier: number;
 }
 
-export type CounteractSource = SpellSource | SkillSource;
+/** An item or ability whose text counteracts, or links a spell that does. */
+export interface AbilitySource {
+  kind: 'ability';
+  key: string;
+  item: ItemPF2e<ActorPF2e>;
+  rank: number;
+  /** The counteracting spell the description links, if any. */
+  spellName: string | null;
+}
+
+export type CounteractSource = SpellSource | SkillSource | AbilitySource;
+
+/** What the roller counteracts with: a listed source, or none for a manual entry, with its rank and modifier. */
+export interface Choice {
+  source: CounteractSource | null;
+  name: string;
+  rank: number;
+  modifier: number;
+}
 
 export interface PickerSession {
   actor: ActorPF2e;
@@ -70,6 +90,8 @@ export interface PickerSession {
   skillRank: number;
   spells: SpellSource[];
   skills: SkillSource[];
+  saves: SkillSource[];
+  abilities: AbilitySource[];
 }
 
 export interface CounteractRequest {
@@ -79,6 +101,7 @@ export interface CounteractRequest {
   actorUuid: string;
   source: SourceRef;
   sourceRank: number;
+  modifier: number;
 }
 
 export interface Approval {
@@ -315,10 +338,10 @@ function bySpell(a: SpellSource, b: SpellSource): number {
 }
 
 /**
- * One source per (entry, spell, rank); prepared copies of it collapse into `slots`. With
- * `includeSpent`, a spell with no slot or use left stays listed as spent.
+ * One source per (entry, spell, rank); prepared copies of it collapse into `slots`. A spell with
+ * no slot or use left stays listed as spent: a caster who already cast it can still counteract with it.
  */
-export async function spellSources(actor: ActorPF2e, { includeSpent = false } = {}): Promise<SpellSource[]> {
+export async function spellSources(actor: ActorPF2e): Promise<SpellSource[]> {
   if (!actor.isOfType('character', 'npc')) return [];
   const sources = new Map<string, SpellSource>();
   for (const entry of actor.spellcasting.regular) {
@@ -329,7 +352,6 @@ export async function spellSources(actor: ActorPF2e, { includeSpent = false } = 
       group.active.forEach((slot, index) => {
         if (!slot) return;
         const spent = (slot.expended || exhausted) && !slot.spell.atWill;
-        if (spent && !includeSpent) return;
         const { spell } = slot;
         const castRank = slot.castRank ?? spell.rank;
         const key = `${entry.id}.${spell.id}.${castRank}`;
@@ -350,6 +372,7 @@ export async function spellSources(actor: ActorPF2e, { includeSpent = false } = 
           castRank,
           slotId,
           slots: spent ? 0 : 1,
+          modifier: entry.counteraction.check.mod,
           spent,
           flagged: counteraction,
           counteracts: isCounteractSource({ counteraction, description: spell.system.description.value }),
@@ -373,14 +396,77 @@ export function skillSources(actor: ActorPF2e): SkillSource[] {
     .sort((a, b) => a.label.localeCompare(b.label, game.i18n.lang));
 }
 
-export function sourceRef(source: CounteractSource): SourceRef {
-  if (source.kind === 'skill') return { kind: 'skill', name: source.label, slug: source.slug };
-  const { entry, spell, castRank, slotId } = source;
-  return { kind: 'spell', name: spell.name, entryId: entry.id, spellId: spell.id, castRank, slotId };
+export function saveSources(actor: ActorPF2e): SkillSource[] {
+  if (!actor.isOfType('creature')) return [];
+  return Object.entries(actor.saves).map(([slug, save]): SkillSource => ({
+    kind: 'save',
+    key: `save.${slug}`,
+    slug,
+    label: save.label,
+    modifier: save.check.mod,
+  }));
 }
 
-export function sourceRank(session: PickerSession, source: CounteractSource): number {
-  return source.kind === 'spell' ? source.castRank : session.skillRank;
+async function counteractingSpell(uuids: string[]): Promise<SpellPF2e | null> {
+  for (const uuid of uuids) {
+    const linked = await fromUuid(uuid).catch(() => null);
+    if (linked instanceof CONFIG.Item.documentClass && linked.isOfType('spell') && linked.system.counteraction) return linked;
+  }
+  return null;
+}
+
+/** Items and abilities whose description counteracts, or links a counteracting spell such as Truesight. */
+export async function abilitySources(actor: ActorPF2e): Promise<AbilitySource[]> {
+  const creatureLevel = actor.isOfType('creature') ? actor.level : null;
+  const candidates = actor.items.filter((item) => !item.isOfType('spell', 'spellcastingEntry', 'effect', 'condition'));
+  const sources = await Promise.all(
+    candidates.map(async (item): Promise<AbilitySource | null> => {
+      const description = item.system.description.value;
+      const spell = await counteractingSpell(linkedUuids(description));
+      if (!spell && !isCounteractSource({ description })) return null;
+      const { level } = cardCounteractLevel({
+        itemLevel: item.isOfType('physical', 'feat') ? item.level : null,
+        creatureLevel,
+        fallbackLevel: actor.level,
+      });
+      return { kind: 'ability', key: `ability.${item.id}`, item, rank: rankForLevel(level), spellName: spell?.name ?? null };
+    }),
+  );
+  return sources
+    .filter((source) => source !== null)
+    .sort((a, b) => a.item.name.localeCompare(b.item.name, game.i18n.lang));
+}
+
+export function sourceName(source: CounteractSource): string {
+  if (source.kind === 'spell') return source.spell.name;
+  if (source.kind === 'ability') return source.item.name;
+  return source.label;
+}
+
+/** A source's own rank and modifier; an ability states no modifier, so the roller enters one. */
+export function sourceDefaults(session: PickerSession, source: CounteractSource): { rank: number; modifier: number | null } {
+  switch (source.kind) {
+    case 'spell':
+      return { rank: source.castRank, modifier: source.modifier };
+    case 'ability':
+      return { rank: source.rank, modifier: null };
+    default:
+      return { rank: session.skillRank, modifier: source.modifier };
+  }
+}
+
+export function sourceRef({ source, name }: Choice): SourceRef {
+  if (!source) return { kind: 'manual', name };
+  switch (source.kind) {
+    case 'spell': {
+      const { entry, spell, castRank, slotId, spent } = source;
+      return { kind: 'spell', name, entryId: entry.id, spellId: spell.id, castRank, slotId, spent };
+    }
+    case 'ability':
+      return { kind: 'ability', name, itemId: source.item.id };
+    default:
+      return { kind: source.kind, name, slug: source.slug };
+  }
 }
 
 export function skillRank(actor: ActorPF2e): number {
@@ -415,45 +501,68 @@ function rollNotes({ sourceRank, targetName, targetRank }: Approval) {
   });
 }
 
-export async function rollCounteract(
-  session: PickerSession,
-  source: CounteractSource,
-  approval: Approval,
-): Promise<void> {
+function adjustment(entered: number, own: number) {
+  if (entered === own) return [];
+  return [
+    new game.pf2e.Modifier({
+      slug: `${MODULE_ID}-counteract-adjustment`,
+      label: localize('adjustment'),
+      modifier: entered - own,
+      type: 'untyped',
+    }),
+  ];
+}
+
+export async function rollCounteract(session: PickerSession, choice: Choice, approval: Approval): Promise<void> {
   const { actor } = session;
-  const ref = sourceRef(source);
+  const { source, modifier } = choice;
+  const ref = sourceRef(choice);
   const name = foundry.utils.escapeHTML(approval.targetName);
   const targets = [...game.user.targets].map((token) => token.document.uuid);
   const notes = rollNotes(approval);
-  const common = {
-    dc: { value: approval.dc, label: localize('dcLabel', { target: name }) },
-    label: localize('rollLabel', { target: name }),
-    extraRollNotes: notes,
-    callback: async (rolled: { degreeOfSuccess: Degree | null }, _outcome: unknown, message: ChatMessagePF2e) => {
-      const degree = rolled.degreeOfSuccess;
-      const flag: CounteractFlag = {
-        card: session.cardId,
-        kind: session.card.kind,
-        originUuid: session.card.originUuid,
-        source: ref,
-        targetRank: approval.targetRank,
-        sourceRank: approval.sourceRank,
-        dc: approval.dc,
-        degree,
-        counteracted: degree !== null && counteracts(degree, approval.sourceRank, approval.targetRank),
-        targets,
-        applied: false,
-        undo: [],
-      };
-      // PF2e stores only the rolled outcome's note, and a reroll shows the stored note matching
-      // its new outcome: with all four kept, a reroll that changes the degree still states the result.
-      await message.update({ flags: { [MODULE_ID]: { [FLAG]: flag }, pf2e: { context: { notes } } } });
-    },
+  const dc = { value: approval.dc, label: localize('dcLabel', { target: name }) };
+  const label = localize('rollLabel', { target: name });
+  const callback = async (rolled: { degreeOfSuccess: Degree | null }, _outcome: unknown, message: ChatMessagePF2e) => {
+    const degree = rolled.degreeOfSuccess;
+    const flag: CounteractFlag = {
+      card: session.cardId,
+      kind: session.card.kind,
+      originUuid: session.card.originUuid,
+      source: ref,
+      targetRank: approval.targetRank,
+      sourceRank: approval.sourceRank,
+      dc: approval.dc,
+      degree,
+      counteracted: degree !== null && counteracts(degree, approval.sourceRank, approval.targetRank),
+      targets,
+      applied: false,
+      undo: [],
+    };
+    // PF2e stores only the rolled outcome's note, and a reroll shows the stored note matching
+    // its new outcome: with all four kept, a reroll that changes the degree still states the result.
+    await message.update({ flags: { [MODULE_ID]: { [FLAG]: flag }, pf2e: { context: { notes } } } });
   };
+  const common = { dc, label, extraRollNotes: notes, callback };
 
-  if (source.kind === 'skill') {
-    const skill = actor.isOfType('creature') ? actor.skills[source.slug] : undefined;
-    await skill?.check.roll({ ...common, extraRollOptions: ['action:counteract'] });
+  if (!source || source.kind === 'ability') {
+    const base = new game.pf2e.Modifier({ slug: 'counteract', label: choice.name, modifier, type: 'untyped' });
+    const check = new game.pf2e.CheckModifier(label, { modifiers: [base] });
+    const item = source?.item ?? null;
+    await game.pf2e.Check.roll(
+      check,
+      { actor, item, type: 'check', title: label, dc, notes, options: new Set(['action:counteract']) },
+      null,
+      callback,
+    );
+    return;
+  }
+
+  if (source.kind !== 'spell') {
+    await actor.getStatistic(source.slug)?.check.roll({
+      ...common,
+      modifiers: adjustment(modifier, source.modifier),
+      extraRollOptions: ['action:counteract'],
+    });
     return;
   }
 
@@ -465,6 +574,7 @@ export async function rollCounteract(
   if (entry.tradition) traits.add(entry.tradition);
   const roll = await entry.counteraction.check.roll({
     ...common,
+    modifiers: adjustment(modifier, source.modifier),
     traits: [...traits],
     extraRollOptions: cast.getRollOptions('item').filter((option) => option.startsWith('item:')),
   });

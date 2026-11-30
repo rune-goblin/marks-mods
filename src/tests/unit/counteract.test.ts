@@ -14,6 +14,7 @@ import {
   effectCounteractRank,
   hazardCounteract,
   isCounteractSource,
+  linkedUuids,
   isEffectLevelClear,
   isSpellEffect,
   levelBasedDC,
@@ -574,6 +575,24 @@ describe('isCounteractSource', () => {
   });
 });
 
+describe('linkedUuids', () => {
+  const truesight = 'Compendium.pf2e.spells-srd.Item.uqlxMQQeSGWEVjki';
+
+  it("finds the spell Unseen Sight links", () => {
+    const description = `<p>…as if they were under the effects of @UUID[${truesight}]{Truesight}, provided…</p>`;
+    expect(linkedUuids(description)).toEqual([truesight]);
+  });
+
+  it('lists each link once, in order', () => {
+    const description = `@UUID[Actor.a] then @UUID[${truesight}]{Truesight} and @UUID[Actor.a]{again}`;
+    expect(linkedUuids(description)).toEqual(['Actor.a', truesight]);
+  });
+
+  it.each(['<p>No links here.</p>', '', null, undefined])('finds nothing in %s', (description) => {
+    expect(linkedUuids(description)).toEqual([]);
+  });
+});
+
 const rolledFlag: CounteractFlag = {
   card: 'slowCard',
   kind: 'spell',
@@ -602,6 +621,14 @@ describe('readCounteractFlag', () => {
 
   it("reads a GM's counteract of any card", () => {
     expect(readCounteractFlag({ ...rolledFlag, kind: 'card' })?.kind).toBe('card');
+  });
+
+  it.each([
+    { kind: 'save', name: 'Fortitude', slug: 'fortitude' },
+    { kind: 'ability', name: 'Unseen Sight (Truesight)', itemId: 'unseenSight' },
+    { kind: 'manual', name: 'Custom counteract' },
+  ] as const)('reads a counteract rolled with a $kind source', (source) => {
+    expect(readCounteractFlag({ ...rolledFlag, source })?.source).toEqual(source);
   });
 
   it('reads an unknown degree as none', () => {

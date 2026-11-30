@@ -11,13 +11,16 @@
   const { request, suggestion, roller } = untrack(() => app);
   const user = game.users.get(request.userId)?.name ?? '';
   const actor = roller?.name ?? '';
+  const signed = new Intl.NumberFormat(game.i18n.lang, { signDisplay: 'always' });
 
   let sourceRank = $state<Field>(untrack(() => request.sourceRank));
   let targetRank = $state<Field>(untrack(() => suggestion.rank));
   let dc = $state<Field>(untrack(() => suggestion.dc));
   let sourceLevel = $state<number | null>(
     untrack(() =>
-      request.source.kind === 'skill' && roller ? roller.level : levelForRank(request.sourceRank),
+      (request.source.kind === 'skill' || request.source.kind === 'save') && roller
+        ? roller.level
+        : levelForRank(request.sourceRank),
     ),
   );
   let targetLevel = $state<number | null>(untrack(() => levelMatching({ rank: suggestion.rank, dc: suggestion.dc })));
@@ -65,6 +68,10 @@
     <div class="subject">
       <strong>{request.source.name}</strong>
     </div>
+    <div class="basis">{t('review.modifier', { modifier: signed.format(request.modifier) })}</div>
+    {#if request.source.kind === 'spell' && request.source.spent}
+      <div class="basis">{t('review.spent')}</div>
+    {/if}
     <label class="field">
       <span>{t('review.level')}</span>
       <select class="level" value={shownSourceLevel} onchange={(event) => pickSourceLevel(event.currentTarget.value)}>

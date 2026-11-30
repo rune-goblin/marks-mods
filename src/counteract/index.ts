@@ -3,7 +3,17 @@ import { MODULE_ID } from '@/constants';
 import { CounteractApp } from '@/ui/CounteractApp';
 import type { ContextMenuEntry } from '@/ui/contextMenu';
 import { registerApply } from './apply';
-import { cardTargetName, counteractCard, rollerActor, skillRank, skillSources, spellSources, warn } from './counteract';
+import {
+  abilitySources,
+  cardTargetName,
+  counteractCard,
+  rollerActor,
+  saveSources,
+  skillRank,
+  skillSources,
+  spellSources,
+  warn,
+} from './counteract';
 import { registerHazardCard } from './hazardCard';
 import { registerReroll } from './reroll';
 import { registerSocket } from './socket';
@@ -19,12 +29,10 @@ async function openPicker(message: ChatMessagePF2e): Promise<void> {
     warn(game.user.isGM ? 'noActor' : 'noCharacter');
     return;
   }
-  const spells = await spellSources(actor, { includeSpent: game.user.isGM });
+  const spells = await spellSources(actor);
   const skills = skillSources(actor);
-  if (!spells.length && !skills.length) {
-    warn('noSources', { name: actor.name });
-    return;
-  }
+  const saves = saveSources(actor);
+  const abilities = await abilitySources(actor);
   await CounteractApp.open({
     actor,
     cardId: message.id,
@@ -33,6 +41,8 @@ async function openPicker(message: ChatMessagePF2e): Promise<void> {
     skillRank: skillRank(actor),
     spells,
     skills,
+    saves,
+    abilities,
   });
 }
 

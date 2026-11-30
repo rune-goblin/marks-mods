@@ -271,8 +271,24 @@ export function isCounteractSource({
 }
 
 export type SourceRef =
-  | { kind: 'spell'; name: string; entryId: string; spellId: string; castRank: number; slotId?: number }
-  | { kind: 'skill'; name: string; slug: string };
+  | {
+      kind: 'spell';
+      name: string;
+      entryId: string;
+      spellId: string;
+      castRank: number;
+      slotId?: number;
+      spent?: boolean;
+    }
+  | { kind: 'skill' | 'save'; name: string; slug: string }
+  | { kind: 'ability'; name: string; itemId: string }
+  | { kind: 'manual'; name: string };
+
+/** The documents an enriched description links with `@UUID[...]`, in order, without repeats. */
+export function linkedUuids(description: string | null | undefined): string[] {
+  const uuids = [...(description ?? '').matchAll(/@UUID\[([^\]]+)\]/g)].map((match) => match[1]);
+  return [...new Set(uuids)];
+}
 
 /** What Apply changed on one effect: the source it deleted, or the stage it lowered from. */
 export type UndoEntry<Data = Record<string, unknown>> =
