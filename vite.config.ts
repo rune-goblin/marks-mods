@@ -36,6 +36,9 @@ export default defineConfig({
   // to the real server on :30000. Ignored by `vite build`.
   server: {
     port: 30001,
+    // The proxy below bounces the entry back to :30001, so on any other port it would ask
+    // whichever server holds :30001 (another module's dev server) and 404.
+    strictPort: true,
     open: '/game',
     proxy: {
       // The built entry doesn't exist in dev: bounce Foundry's request for it back to
