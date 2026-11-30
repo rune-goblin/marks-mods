@@ -291,40 +291,107 @@ export function cellsOf(path: Point[], step: number): Point[] {
   return [...cells.values()];
 }
 
-/**
- * Splits a run at corners sharper than `maxTurn` degrees, so a textured strip doesn't pinch there.
- * Each leg reaches `overlap` pixels past a corner it shares, covering the outside of the turn.
- */
-export function ropeLegs(run: Point[], maxTurn = 35, overlap = 0): Point[][] {
-  const points = run.filter((point, index) => index === 0 || distance(run[index - 1], point) > 1e-6);
-  if (points.length < 3) return points.length === 2 ? [points] : [];
-  const legs: Point[][] = [[points[0]]];
-  for (let index = 1; index < points.length - 1; index++) {
-    const [a, b, c] = [points[index - 1], points[index], points[index + 1]];
-    const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
-    legs.at(-1)!.push(b);
-    if ((turn * 180) / Math.PI > maxTurn) legs.push([b]);
-  }
-  legs.at(-1)!.push(points.at(-1)!);
-  const reach = (from: Point, toward: Point): Point => {
-    const length = distance(from, toward);
-    return { x: from.x - ((toward.x - from.x) / length) * overlap, y: from.y - ((toward.y - from.y) / length) * overlap };
-  };
-  return legs.map((leg, index) => {
-    const out = [...leg];
-    if (overlap > 0 && index > 0) out[0] = reach(leg[0], leg[1]);
-    if (overlap > 0 && index < legs.length - 1) out[out.length - 1] = reach(leg.at(-1)!, leg.at(-2)!);
-    return out;
+/** Joins a wall's standing sections into continuous paths, closing a loop that comes back to its start. */
+export function joinRuns(sections: Point[][], down: number[]): Path[] {
+  const runs: Point[][] = [];
+  let joining = false;
+  sections.forEach((run, index) => {
+    if (down.includes(index) || run.length < 2) {
+      joining = false;
+      return;
+    }
+    const last = runs.at(-1);
+    if (joining && last && samePoint(last.at(-1)!, run[0])) last.push(...run.slice(1));
+    else runs.push([...run]);
+    joining = true;
+  });
+  if (runs.length > 1 && samePoint(runs.at(-1)!.at(-1)!, runs[0][0])) runs[0] = [...runs.pop()!, ...runs[0].slice(1)];
+  return runs.map((run) => {
+    // A section cut that lands on a corner leaves a sliver leg, which would bevel the corner.
+    const points = run.filter((point, index) => index === 0 || !samePoint(run[index - 1], point));
+    const closed = points.length > 3 && samePoint(points[0], points.at(-1)!);
+    return { points: closed ? points.slice(0, -1) : points, closed };
   });
 }
 
-/** How far along a strip texture each point sits, counted in whole repeats from `offset`. */
-export function ropeU(points: Point[], repeat: number, offset = 0): number[] {
-  let travelled = offset;
-  return points.map((point, index) => {
-    if (index > 0) travelled += distance(points[index - 1], point);
-    return travelled / repeat;
+export interface StripMesh {
+  vertices: number[];
+  uvs: number[];
+  indices: number[];
+}
+
+/**
+ * A textured strip `width` across along a path, its texture repeating every `repeat` pixels. Each leg
+ * is a straight band of texture cut on the corner's bisector, so neighbours meet on a mitred seam like
+ * a picture frame and the texture never shears. A corner whose mitre runs past `miterLimit` widths, or
+ * past half a leg, is bevelled instead.
+ */
+export function stripMesh(path: Path, width: number, repeat: number, miterLimit = 3): StripMesh {
+  const mesh: StripMesh = { vertices: [], uvs: [], indices: [] };
+  const pairs = legs(path);
+  const count = pairs.length;
+  if (!count) return mesh;
+  const half = width / 2;
+  const dirs = pairs.map(([a, b]) => {
+    const length = distance(a, b);
+    return { x: (b.x - a.x) / length, y: (b.y - a.y) / length, length };
   });
+  const normal = (index: number): Point => ({ x: -dirs[index].y, y: dirs[index].x });
+  const previous = (index: number) => (index > 0 ? index - 1 : path.closed && count > 1 ? count - 1 : -1);
+
+  // The offset to the strip's + edge where leg `index` starts, or null for a square cut.
+  const mitres = dirs.map((dir, index) => {
+    const before = previous(index);
+    if (before < 0) return null;
+    const [from, to] = [normal(before), normal(index)];
+    const sum = Math.hypot(from.x + to.x, from.y + to.y);
+    if (sum < 1e-9) return null;
+    const bisector = { x: (from.x + to.x) / sum, y: (from.y + to.y) / sum };
+    const scale = 1 / (bisector.x * to.x + bisector.y * to.y);
+    const offset = { x: bisector.x * scale * half, y: bisector.y * scale * half };
+    const reach = Math.abs(offset.x * dir.x + offset.y * dir.y);
+    if (scale > miterLimit || reach > dirs[before].length / 2 || reach > dir.length / 2) return null;
+    return offset;
+  });
+
+  const vertex = (point: Point, u: number, v: number) => {
+    mesh.vertices.push(point.x, point.y);
+    mesh.uvs.push(u, v);
+    return mesh.vertices.length / 2 - 1;
+  };
+
+  let u = 0;
+  pairs.forEach(([a, b], index) => {
+    const dir = dirs[index];
+    const square = { x: normal(index).x * half, y: normal(index).y * half };
+    const next = index + 1 < count ? index + 1 : path.closed && count > 1 ? 0 : -1;
+    const ends = [
+      [a, mitres[index] ?? square, u],
+      [b, (next >= 0 && mitres[next]) || square, u + dir.length / repeat],
+    ] as const;
+    const corners = ends.flatMap(([at, offset, along]) =>
+      [1, -1].map((side) => {
+        const shift = { x: offset.x * side, y: offset.y * side };
+        return vertex({ x: at.x + shift.x, y: at.y + shift.y }, along + (shift.x * dir.x + shift.y * dir.y) / repeat, side > 0 ? 0 : 1);
+      }),
+    );
+    mesh.indices.push(corners[0], corners[1], corners[2], corners[1], corners[3], corners[2]);
+
+    const before = previous(index);
+    if (before >= 0 && !mitres[index]) {
+      const from = dirs[before];
+      const turn = from.x * dir.y - from.y * dir.x;
+      if (Math.abs(turn) > 1e-9) {
+        // The outside of a bevelled corner is the side the path turns away from.
+        const side = turn > 0 ? -1 : 1;
+        const spread = half / repeat;
+        const edge = (n: Point, du: number) => vertex({ x: a.x + n.x * half * side, y: a.y + n.y * half * side }, u + du, side > 0 ? 0 : 1);
+        mesh.indices.push(vertex(a, u, 0.5), edge(normal(before), -spread), edge(normal(index), spread));
+      }
+    }
+    u += dir.length / repeat;
+  });
+  return mesh;
 }
 
 /** A repeat length that fits a whole number of repeats into a closed loop, so the pattern meets itself. */

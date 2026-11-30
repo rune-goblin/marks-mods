@@ -6,6 +6,7 @@ import {
   fittedRepeat,
   gridSteps,
   joinLines,
+  joinRuns,
   lineBetween,
   lineEnds,
   lightOverlap,
@@ -13,8 +14,6 @@ import {
   pathLength,
   pointsAlong,
   ringPath,
-  ropeLegs,
-  ropeU,
   routeTo,
   runMidpoint,
   samePoint,
@@ -24,6 +23,7 @@ import {
   segmentsOf,
   splitPath,
   squaresBeside,
+  stripMesh,
 } from '@/walls/rules';
 import { DEGREE } from '@/counteract/rules';
 import type { HazardState } from '@/walls/hazards';
@@ -301,20 +301,73 @@ describe('scatterAlong', () => {
 });
 
 describe('textured strips', () => {
-  it('keeps a straight or gently curving run in one piece', () => {
-    expect(ropeLegs([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 10 }])).toHaveLength(1);
+  const corners = (mesh: { vertices: number[]; uvs: number[] }) =>
+    Array.from({ length: mesh.vertices.length / 2 }, (_, i) => ({
+      x: mesh.vertices[i * 2],
+      y: mesh.vertices[i * 2 + 1],
+      u: mesh.uvs[i * 2],
+      v: mesh.uvs[i * 2 + 1],
+    }));
+
+  it('joins standing sections that meet into one path', () => {
+    const sections = [
+      [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+      [{ x: 100, y: 0 }, { x: 100, y: 100 }],
+      [{ x: 100, y: 100 }, { x: 0, y: 100 }],
+    ];
+    expect(joinRuns(sections, [])).toEqual([{ points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], closed: false }]);
+    expect(joinRuns(sections, [1]).map((path) => path.points.length)).toEqual([2, 2]);
   });
 
-  it('splits at a square corner and reaches past it on both sides', () => {
-    const legs = ropeLegs([{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], 35, 20);
-    expect(legs).toEqual([
-      [{ x: 0, y: 0 }, { x: 220, y: 0 }],
-      [{ x: 200, y: -20 }, { x: 200, y: 200 }],
+  it('closes a ring whose sections all stand, and wraps round its start when one falls', () => {
+    const ring = ringPath({ x: 0, y: 0 }, 300, 12);
+    const sections = sectionsOf(ring, pathLength(ring) / 4);
+    const whole = joinRuns(sections, []);
+    expect(whole).toHaveLength(1);
+    expect(whole[0].closed).toBe(true);
+    expect(whole[0].points).toHaveLength(12);
+    const broken = joinRuns(sections, [2]);
+    expect(broken).toHaveLength(1);
+    expect(broken[0].closed).toBe(false);
+    expect(near(broken[0].points[0], sections[3][0])).toBe(true);
+    expect(near(broken[0].points.at(-1)!, sections[1].at(-1)!)).toBe(true);
+  });
+
+  it('mitres a square corner so both legs meet on its bisector', () => {
+    const mesh = stripMesh({ points: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }], closed: false }, 40, 100);
+    const [first, second] = [corners(mesh).slice(0, 4), corners(mesh).slice(4, 8)];
+    expect(first.slice(2).map(({ x, y }) => ({ x, y }))).toEqual([
+      { x: 180, y: 20 },
+      { x: 220, y: -20 },
     ]);
+    expect(second.slice(0, 2).map(({ x, y }) => ({ x, y }))).toEqual(first.slice(2).map(({ x, y }) => ({ x, y })));
+    expect(first[3].u).toBeCloseTo(2.2);
+    expect(second[1].u).toBeCloseTo(1.8);
+    expect(mesh.indices).toHaveLength(12);
   });
 
-  it('counts repeats along a run from an offset', () => {
-    expect(ropeU([{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 150 }], 100, 50)).toEqual([0.5, 2, 3.5]);
+  it('maps texture straight along each leg, without shear', () => {
+    const mesh = stripMesh(ringPath({ x: 0, y: 0 }, 300, 8), 40, 100);
+    for (let leg = 0; leg < 8; leg++) {
+      const [a, , b] = corners(mesh).slice(leg * 4, leg * 4 + 4);
+      const along = Math.hypot(b.x - a.x, b.y - a.y);
+      expect((b.u - a.u) * 100).toBeCloseTo(along);
+    }
+  });
+
+  it('closes a ring with a mitre at its seam', () => {
+    const mesh = stripMesh(ringPath({ x: 0, y: 0 }, 300, 8), 40, 100);
+    const all = corners(mesh);
+    expect(near(all[0], all.at(-2)!)).toBe(true);
+    expect(near(all[1], all.at(-1)!)).toBe(true);
+  });
+
+  it('bevels a corner sharper than the mitre limit', () => {
+    const mesh = stripMesh({ points: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 20, y: 30 }], closed: false }, 40, 100);
+    const all = corners(mesh);
+    expect(all[2]).toMatchObject({ x: 200, y: 20 });
+    expect(all[3]).toMatchObject({ x: 200, y: -20 });
+    expect(mesh.indices).toHaveLength(15);
   });
 
   it('fits whole repeats around a loop', () => {

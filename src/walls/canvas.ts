@@ -1,14 +1,15 @@
 import type { RegionDocumentPF2e, ScenePF2e, TokenDocumentPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
-import { CHUNK_FRAMES, fittedRepeat, ropeLegs, ropeU, scatterAlong, samePoint, type Point } from './rules';
+import { CHUNK_FRAMES, fittedRepeat, pathLength, scatterAlong, stripMesh, type Path } from './rules';
 import { specFor } from './specs';
-import { isRemains, isSectionToken, remainsOn, remainsWidth, shownTo, standing, wallColor, wallOf, wallsOn, type SpellWall } from './wall';
+import { isRemains, isSectionToken, remainsOn, remainsWidth, shownTo, standingPaths, wallColor, wallOf, wallsOn, type SpellWall } from './wall';
 
 type Graphics = foundry.canvas.primary.PrimaryGraphics;
 
 const CHUNK_SHEET = `modules/${MODULE_ID}/assets/rubble-stones.webp`;
 const CELL = 128;
 const DUST = 0x6e604e;
+const MITER_LIMIT = 3;
 
 let wallLayer: Graphics | null = null;
 let remainsLayer: Graphics | null = null;
@@ -43,11 +44,12 @@ function blend(color: number, tint: number): number {
   return channel(16) | channel(8) | channel(0);
 }
 
-function stroke(graphics: Graphics, runs: Point[][]): void {
-  for (const run of runs) {
-    if (run.length < 2) continue;
-    graphics.moveTo(run[0].x, run[0].y);
-    for (const point of run.slice(1)) graphics.lineTo(point.x, point.y);
+function stroke(graphics: Graphics, paths: Path[]): void {
+  for (const { points, closed } of paths) {
+    if (points.length < 2) continue;
+    graphics.moveTo(points[0].x, points[0].y);
+    for (const point of points.slice(1)) graphics.lineTo(point.x, point.y);
+    if (closed) graphics.closePath();
   }
 }
 
@@ -55,7 +57,7 @@ function drawWall(graphics: Graphics, wall: SpellWall): void {
   const step = canvas.dimensions.size;
   const style = wall.spec.style;
   const color = wallColor(wall);
-  const runs = standing(wall);
+  const runs = standingPaths(wall);
 
   if (style.kind === 'band') {
     for (const { x, y } of wall.cells) graphics.beginFill(color, style.alpha).drawRect(x, y, step, step).endFill();
@@ -72,7 +74,7 @@ function drawWall(graphics: Graphics, wall: SpellWall): void {
       [style.edge, width * 1.6],
       [color, width],
     ]) {
-      graphics.lineStyle({ width: size, color: tone, alpha: 1, cap: PIXI.LINE_CAP.SQUARE, join: PIXI.LINE_JOIN.MITER });
+      graphics.lineStyle({ width: size, color: tone, alpha: 1, cap: PIXI.LINE_CAP.SQUARE, join: PIXI.LINE_JOIN.MITER, miterLimit: MITER_LIMIT });
       stroke(graphics, runs);
     }
     return;
@@ -99,34 +101,20 @@ function stripTexture(src: string): Promise<PIXI.Texture | null> {
   return pending;
 }
 
-/**
- * PIXI's SimpleRope repeats a texture every rope-width, as if it were square. This mesh repeats the
- * strip at its own proportions instead, starting `offset` repeats in so the pattern runs on past a corner.
- */
-function ropeMesh(texture: PIXI.Texture, points: Point[], width: number, repeat: number, offset: number): PIXI.Mesh {
-  const geometry = new PIXI.RopeGeometry(width, points.map(({ x, y }) => new PIXI.Point(x, y)), 0);
-  const buffer = geometry.getBuffer('aTextureCoord');
-  const uvs = buffer.data as unknown as Float32Array;
-  ropeU(points, repeat, offset * repeat).forEach((u, index) => {
-    uvs[index * 4] = u;
-    uvs[index * 4 + 2] = u;
-  });
-  buffer.update();
+function stripOf(texture: PIXI.Texture, path: Path, width: number, repeat: number): PIXI.Mesh {
+  const { vertices, uvs, indices } = stripMesh(path, width, repeat, MITER_LIMIT);
+  // PIXI 7's typings predate generic typed arrays; it takes them at runtime.
+  const buffer = (array: Float32Array | Uint16Array) => array as unknown as PIXI.IArrayBuffer;
+  const geometry = new PIXI.MeshGeometry(buffer(new Float32Array(vertices)), buffer(new Float32Array(uvs)), buffer(new Uint16Array(indices)));
   return new PIXI.Mesh(geometry, new PIXI.MeshMaterial(texture));
 }
 
 function drawStrip(container: Graphics, wall: SpellWall, texture: PIXI.Texture): void {
   const width = wall.spec.strip!.width * canvas.dimensions.size;
   const natural = (width * texture.width) / texture.height;
-  for (const run of standing(wall)) {
-    const closed = run.length > 2 && samePoint(run[0], run.at(-1)!);
-    const length = run.slice(1).reduce((total, point, index) => total + Math.hypot(point.x - run[index].x, point.y - run[index].y), 0);
-    const repeat = closed ? fittedRepeat(length, natural) : natural;
-    let offset = 0;
-    for (const leg of ropeLegs(run, 35, width / 2)) {
-      container.addChild(ropeMesh(texture, leg, width, repeat, offset));
-      offset += ropeU(leg, repeat).at(-1) ?? 0;
-    }
+  for (const path of standingPaths(wall)) {
+    const repeat = path.closed ? fittedRepeat(pathLength(path), natural) : natural;
+    container.addChild(stripOf(texture, path, width, repeat));
   }
 }
 
@@ -170,7 +158,7 @@ async function drawRemains(scene: ScenePF2e): Promise<void> {
     const width = remainsWidth(pile.slug, step);
     // A faint dust over the band marks the difficult terrain where the gravel thins out.
     remainsLayer.lineStyle({ width, color: blend(DUST, tint), alpha: 0.22, cap: PIXI.LINE_CAP.BUTT });
-    stroke(remainsLayer, [pile.run]);
+    stroke(remainsLayer, [{ points: pile.run, closed: false }]);
     for (const chunk of scatterAlong(pile.run, width, step, pile.id)) {
       const sprite = new PIXI.Sprite(textures[chunk.frame]);
       sprite.anchor.set(0.5);

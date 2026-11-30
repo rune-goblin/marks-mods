@@ -7,6 +7,7 @@ import type { Hazard, HazardState } from './hazards';
 import {
   cellsOf,
   joinLines,
+  joinRuns,
   lightOverlap,
   lineBetween,
   overlapAlpha,
@@ -43,6 +44,12 @@ const CHOICE_FLAG = 'spellWallMaterial';
 const CHANNEL = `module.${MODULE_ID}`;
 /** In grid squares: a small block that leaves the squares beside the wall clear. */
 const TOKEN_SIZE = 0.5;
+const FREE_MOVE = { ignoreWalls: true, ignoreCost: true };
+
+interface SectionToken {
+  document: TokenDocumentPF2e;
+  _canDrag: () => boolean;
+}
 
 interface WallFlag {
   slug: string;
@@ -157,6 +164,10 @@ export function wallsOn(scene: ScenePF2e | null): SpellWall[] {
 
 export function standing(wall: SpellWall): Point[][] {
   return wall.sections.filter((_, index) => !wall.flag.down.includes(index));
+}
+
+export function standingPaths(wall: SpellWall): Path[] {
+  return joinRuns(wall.sections, wall.flag.down);
 }
 
 /** Whether this client sees the wall: an invisible one shows to the GM, and to players once a token of it is revealed. */
@@ -398,7 +409,11 @@ async function syncTokens(scene: ScenePF2e, wall: SpellWall): Promise<void> {
     const center = runMidpoint(run);
     if (samePoint(tokenCenter(token, step), center)) continue;
     const size = step * token.width;
-    await token.update({ x: center.x - size / 2, y: center.y - size / 2 }, { animate: false } as never);
+    // v14 constrains even API moves, and the wall's own Foundry walls would stop its tokens.
+    await token.update(
+      { x: center.x - size / 2, y: center.y - size / 2 },
+      { animate: false, constrainOptions: FREE_MOVE, [MODULE_ID]: { sync: true } } as never,
+    );
   }
   if (gone.length) await scene.deleteEmbeddedDocuments('Token', gone);
   await syncStats(tokens.filter((token) => !gone.includes(token.id)), wall);
@@ -799,12 +814,32 @@ export async function placeSpellWall(slug: string, options: PlaceOptions = {}): 
   if (path) await createRegion(regionData(spec, flag, drawnShapes(spec, path)));
 }
 
+/**
+ * Clears what walls whose region is gone left behind: section tokens, lights, rubble and Foundry walls.
+ * It runs through each wall's own queue, after any clean-up already under way, so nothing is deleted twice.
+ */
+function sweepOrphans(scene: ScenePF2e): void {
+  if (!isActiveGM()) return;
+  const referenced = new Set<string>();
+  const add = (regionId: unknown) => {
+    if (typeof regionId === 'string') referenced.add(regionId);
+  };
+  for (const token of scene.tokens.contents as TokenDocumentPF2e[]) add(sectionRef(token)?.region);
+  for (const light of scene.lights.contents as unknown as { flags: Record<string, Record<string, unknown> | undefined> }[]) {
+    add(light.flags[MODULE_ID]?.[LIGHT_FLAG]);
+  }
+  for (const region of scene.regions.contents) add((region.flags[MODULE_ID]?.[REMAINS_FLAG] as { region?: unknown } | undefined)?.region);
+  for (const regionId of referenced) if (!scene.regions.get(regionId)) sync(scene, regionId);
+  spellWalls.sweep(scene);
+}
+
 /** Removes every spell wall from a scene, with whatever their fallen sections left. */
 export async function clearSpellWalls(scene: ScenePF2e): Promise<void> {
   const ids = scene.regions.contents
     .filter((region) => region.flags[MODULE_ID]?.[REGION_FLAG] || region.flags[MODULE_ID]?.[REMAINS_FLAG])
     .map((region) => region.id);
   if (ids.length) await scene.deleteEmbeddedDocuments('Region', ids);
+  sweepOrphans(scene);
 }
 
 /** Lays the wall down again where the GM draws or drops it: every section stands again, and damaged ones keep their damage. */
@@ -830,38 +865,21 @@ export async function redraw(wall: SpellWall): Promise<void> {
   await region.update({ shapes, flags: { [MODULE_ID]: { [REGION_FLAG]: { down: [], built: 0 } } } } as never);
 }
 
-/** Dragging a section's token carries the whole wall; a wall on the grid keeps to it. */
-function onUpdateToken(token: TokenDocumentPF2e, changes: { x?: number; y?: number }): void {
-  if (!isActiveGM() || (changes.x === undefined && changes.y === undefined)) return;
-  const scene = token.parent as ScenePF2e | null;
-  const ref = sectionRef(token);
-  const region = scene && ref ? (scene.regions.get(ref.region) as RegionDocumentPF2e | undefined) : undefined;
-  const wall = region ? wallOf(region) : null;
-  const run = wall && ref ? wall.sections[ref.index] : null;
-  if (!scene || !wall || !run) return;
-  const step = scene.grid.size;
-  const from = runMidpoint(run);
-  const to = tokenCenter(token, step);
-  if (samePoint(from, to)) return;
-  const onGrid = wall.spec.placement !== 'line';
-  const delta = onGrid
-    ? { x: Math.round((to.x - from.x) / step) * step, y: Math.round((to.y - from.y) / step) * step }
-    : { x: to.x - from.x, y: to.y - from.y };
-  enqueue(scene, wall.region.id, async () => {
-    const shapes = shapesOf(wall.region).map((shape) => ({ ...shape, x: shape.x + delta.x, y: shape.y + delta.y }));
-    if (delta.x || delta.y) await wall.region.update({ shapes } as never);
-    // A drag short of a whole square on the grid leaves the wall, and the token goes back to it.
-    else await reconcile(scene, wall.region.id);
-  });
+/** `sync` marks the wall setting its own tokens back on their sections. */
+interface SyncOptions {
+  [MODULE_ID]?: { sync?: boolean };
 }
 
-/**
- * A section's token sits on its own wall, and Foundry stops a GM's drag at walls unless
- * unconstrained movement is on. These tokens alone ignore walls while dragged.
- */
-function onDrawToken(token: { document: TokenDocumentPF2e; _getDragConstrainOptions?: () => object }): void {
-  if (!isSectionToken(token.document)) return;
-  token._getDragConstrainOptions = () => ({ ignoreWalls: true, ignoreCost: true });
+/** A wall moves only by Redraw: any other move of a section's token puts it back on the wall. */
+function onUpdateToken(token: TokenDocumentPF2e, changes: { x?: number; y?: number }, options: SyncOptions): void {
+  if ((changes.x === undefined && changes.y === undefined) || options[MODULE_ID]?.sync) return;
+  const ref = sectionRef(token);
+  if (ref) sync(token.parent as ScenePF2e | null, ref.region);
+}
+
+/** Section tokens stay where their wall puts them; the token HUD's Redraw moves a wall. */
+function onDrawToken(token: SectionToken): void {
+  if (isSectionToken(token.document)) token._canDrag = () => false;
 }
 
 function hudButton(icon: string, label: string, onClick: () => void): HTMLButtonElement {
@@ -1013,6 +1031,7 @@ function syncAll(): void {
   if (!isActiveGM()) return;
   for (const scene of game.scenes as Iterable<ScenePF2e>) {
     for (const wall of wallsOn(scene)) sync(scene, wall.region.id);
+    sweepOrphans(scene);
   }
 }
 
