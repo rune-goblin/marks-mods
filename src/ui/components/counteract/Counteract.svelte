@@ -34,6 +34,7 @@
   let modifier = $state<Field>(null);
 
   const shownSpells = $derived(showAll ? spells : spells.filter((spell) => spell.counteracts));
+  const mixedModifiers = new Set(spells.map((spell) => spell.modifier)).size > 1;
   const statistics = $derived(tab === 'saves' ? saves : skills);
   const shownLevel = $derived(level !== null && rankForLevel(level) === rank ? String(level) : '');
   const isCount = (value: Field): value is number => Number.isInteger(value) && (value as number) >= 0;
@@ -187,7 +188,9 @@
                     <span class="muted">{t('slots', { count: source.slots })}</span>
                   {/if}
                 </span>
-                <span class="detail">{source.entry.name} · {signed.format(source.modifier)}</span>
+                <span class="detail">
+                  {mixedModifiers ? `${source.entry.name} · ${signed.format(source.modifier)}` : source.entry.name}
+                </span>
               </span>
               <span class="rank">{t('rank', { rank: source.castRank })}</span>
             </button>
