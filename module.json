@@ -49,6 +49,13 @@
           "minimum": "8.0.0"
         }
       }
+    ],
+    "recommends": [
+      {
+        "id": "lib-wrapper",
+        "type": "module",
+        "reason": "Optional. Lets Force Barrage's cast patch chain cleanly with other modules that wrap spellcasting."
+      }
     ]
   },
   "compatibility": {
