@@ -9,6 +9,7 @@ import type {
   TokenDocumentPF2e,
 } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
+import { wrapMixed } from '@/shared/wrap';
 import { DEFAULT_ACTIONS, distribute, isForceBarrageSlug, isShardstormSlug, shardsPerAction } from './rules';
 
 const FLAG = 'shardstorm';
@@ -201,29 +202,32 @@ export function installCastPatch(open: (barrage: Barrage) => void): void {
   if (patched) return;
   patched = true;
 
-  const entry = CONFIG.PF2E.Item.documentClasses.spellcastingEntry.prototype;
-  const cast = entry.cast;
-  entry.cast = async function (this: SpellcastingEntryPF2e<ActorPF2e>, spell, options = {}) {
-    // `consume: false` is a wand or scroll casting through this entry; `message: false` is a
-    // macro spending a slot on its own. Neither is a cast for the window to hold back.
-    const deferred = options.consume !== false && options.message !== false && isForceBarrageSlug(slugOf(spell));
-    if (!deferred) return cast.call(this, spell, options);
-    const rank = spell.computeCastRank(options.rank ?? spell.rank);
-    const source = { name: spell.name, img: spell.img, rank };
-    open(pendingBarrage(spell.actor, source, () => cast.call(this, spell, options), 0));
-  };
+  type Entry = SpellcastingEntryPF2e<ActorPF2e>;
+  wrapMixed<Entry, Entry['cast']>(
+    'CONFIG.PF2E.Item.documentClasses.spellcastingEntry.prototype.cast',
+    async function (cast, spell, options = {}) {
+      // `consume: false` is a wand or scroll casting through this entry; `message: false` is a
+      // macro spending a slot on its own. Neither is a cast for the window to hold back.
+      const deferred = options.consume !== false && options.message !== false && isForceBarrageSlug(slugOf(spell));
+      if (!deferred) return cast(spell, options);
+      const rank = spell.computeCastRank(options.rank ?? spell.rank);
+      const source = { name: spell.name, img: spell.img, rank };
+      open(pendingBarrage(spell.actor, source, () => cast(spell, options), 0));
+    },
+  );
 
-  const consumable = CONFIG.PF2E.Item.documentClasses.consumable.prototype;
-  const consume = consumable.consume;
-  consumable.consume = async function (this: ConsumablePF2e, thisMany = 1) {
-    const actor = this.actor;
-    const spell = actor && this.system.spell ? this.embeddedSpell : null;
-    if (!actor || !spell || !isForceBarrageSlug(slugOf(spell))) return consume.call(this, thisMany);
-    const source = isShardstormSlug(slugOf(this))
-      ? { name: localize('effect.name'), img: this.img, rank: spell.rank }
-      : { name: spell.name, img: spell.img, rank: spell.rank };
-    open(pendingBarrage(actor, source, () => consume.call(this, thisMany), CARD_GRACE_MS));
-  };
+  wrapMixed<ConsumablePF2e, ConsumablePF2e['consume']>(
+    'CONFIG.PF2E.Item.documentClasses.consumable.prototype.consume',
+    async function (consume, thisMany = 1) {
+      const actor = this.actor;
+      const spell = actor && this.system.spell ? this.embeddedSpell : null;
+      if (!actor || !spell || !isForceBarrageSlug(slugOf(spell))) return consume(thisMany);
+      const source = isShardstormSlug(slugOf(this))
+        ? { name: localize('effect.name'), img: this.img, rank: spell.rank }
+        : { name: spell.name, img: spell.img, rank: spell.rank };
+      open(pendingBarrage(actor, source, () => consume(thisMany), CARD_GRACE_MS));
+    },
+  );
 }
 
 /** A cast that reached chat without passing through the patch, such as one from a staff. */
