@@ -60,6 +60,7 @@ export class BarrageApp extends ApplicationV2 {
   }
 
   protected override async _preClose(): Promise<void> {
+    this.barrage.closed?.();
     if (this.#component) {
       unmount(this.#component);
       this.#component = undefined;

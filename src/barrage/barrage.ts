@@ -37,6 +37,8 @@ export interface Barrage {
   targets: Assignment[];
   fire(volley: Assignment[], event: PointerEvent): Promise<boolean>;
   save(targets: Assignment[]): Promise<void>;
+  /** The window calls this as it closes, whether it fired or was cancelled. */
+  closed?(): void;
 }
 
 interface ShardstormFlag {
@@ -128,9 +130,11 @@ function pendingBarrage(
   source: { name: string; img: string; rank: number },
   commit: () => Promise<void>,
   grace: number,
-): Barrage {
+): { barrage: Barrage; done: Promise<void> } {
   const perAction = shardsPerAction(source.rank);
-  return {
+  let closed!: () => void;
+  const done = new Promise<void>((resolve) => (closed = resolve));
+  const barrage: Barrage = {
     actor,
     ...source,
     perAction,
@@ -140,7 +144,9 @@ function pendingBarrage(
     targets: prefill(actor, perAction),
     fire: (volley, event) => commitCast(actor, volley, event, commit, grace),
     save: async () => {},
+    closed,
   };
+  return { barrage, done };
 }
 
 async function commitCast(
@@ -212,7 +218,10 @@ export function installCastPatch(open: (barrage: Barrage) => void): void {
       if (!deferred) return cast(spell, options);
       const rank = spell.computeCastRank(options.rank ?? spell.rank);
       const source = { name: spell.name, img: spell.img, rank };
-      open(pendingBarrage(spell.actor, source, () => cast(spell, options), 0));
+      const { barrage, done } = pendingBarrage(spell.actor, source, () => cast(spell, options), 0);
+      open(barrage);
+      // libWrapper refuses a call to `cast` once this wrapper has settled, so it waits for the window.
+      await done;
     },
   );
 
@@ -225,7 +234,9 @@ export function installCastPatch(open: (barrage: Barrage) => void): void {
       const source = isShardstormSlug(slugOf(this))
         ? { name: localize('effect.name'), img: this.img, rank: spell.rank }
         : { name: spell.name, img: spell.img, rank: spell.rank };
-      open(pendingBarrage(actor, source, () => consume(thisMany), CARD_GRACE_MS));
+      const { barrage, done } = pendingBarrage(actor, source, () => consume(thisMany), CARD_GRACE_MS);
+      open(barrage);
+      await done;
     },
   );
 }
