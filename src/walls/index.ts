@@ -26,5 +26,5 @@ export function registerWalls(): void {
   registerWallCanvas();
   registerWallCards();
   registerTriggers((wall) => void SpellWallApp.open(wall));
-  Hooks.once('init', registerSight);
+  registerSight();
 }

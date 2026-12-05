@@ -212,6 +212,32 @@
       "combatEnded": "Combat over: {threat} threat, worth {xp} XP each."
     },
     "settings": {
+      "features": {
+        "xp": {
+          "name": "Experience point rewards",
+          "hint": "The Award Party XP window, its celebration, and the prompt when combat ends."
+        },
+        "barrage": {
+          "name": "Force Barrage",
+          "hint": "The missile targeting window for Force Barrage and the Wand of Shardstorm."
+        },
+        "counteract": {
+          "name": "Counteract",
+          "hint": "The Counteract chat menu option, hazard disable cards, and applying results."
+        },
+        "glimpse": {
+          "name": "Glimpse Weakness",
+          "hint": "Applies the Glimpse Weakness effect to the targeted creature."
+        },
+        "walls": {
+          "name": "Spell walls",
+          "hint": "Placement, cards and hazards for wall spells, Prismatic Wall and Prismatic Sphere."
+        },
+        "sell": {
+          "name": "Sell from party stash",
+          "hint": "A sell button on each item in the party sheet's inventory."
+        }
+      },
       "awardXpOnCombatEnd": {
         "name": "Award XP when combat ends",
         "hint": "Opens the Award Party XP window for the GM as soon as combat ends, set to the XP PF2e calculates for that encounter."

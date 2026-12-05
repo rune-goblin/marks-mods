@@ -17,6 +17,16 @@
   height: max-content;
 }
 
+/* Foundry's settings form: each feature's option sits under its toggle and hides while the feature is off. */
+.form-group:has([name='marks-mods.awardXpOnCombatEnd']),
+.form-group:has([name='marks-mods.sellPercent']) {
+  margin-left: 1.5rem;
+}
+.form-group:has([name='marks-mods.featureXp']:not(:checked)) + .form-group:has([name='marks-mods.awardXpOnCombatEnd']),
+.form-group:has([name='marks-mods.featureSell']:not(:checked)) + .form-group:has([name='marks-mods.sellPercent']) {
+  display: none;
+}
+
 .marks-mods-counteract-card .prompt {
   margin: 0.25rem 0 0;
   font-weight: 700;
