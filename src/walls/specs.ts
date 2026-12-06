@@ -16,7 +16,7 @@ export interface Defense {
   hp: number;
 }
 
-export type Placement = 'line' | 'edges' | 'squares';
+export type Placement = 'line' | 'edges' | 'squares' | 'burst';
 
 export type Style =
   /** A physical wall: a dark edge under a coloured core. */
@@ -34,7 +34,12 @@ export interface WallSpec {
   key: string;
   baseRank: number;
   placement: Placement;
+  /** The wall's length, or a burst's radius. */
   lengthFeet: number;
+  /** A burst's surroundings, this far out from it, are the spell's area beyond the burst itself. */
+  aroundFeet?: number;
+  /** A burst seen from above: its core, a tiling ground for its surroundings, and a sheet of spires strewn over that ground. */
+  burstArt?: BurstArt;
   /** Ranks where a fixed heightened entry changes the spell, each described under `<key>.heightened.<rank>`. */
   heightened?: number[];
   /** A ring is offered as well as a line, at this rank and up. */
@@ -75,6 +80,14 @@ export interface WallSpec {
   art?(choice: string | null): { img: string; strip: StripArt };
 }
 
+export interface BurstArt {
+  /** Variants of the core; each burst shows one, the same on every client. */
+  cores: string[];
+  ground: string;
+  /** Six sprites, three across and two down. */
+  spires: string;
+}
+
 export interface StripArt {
   src: string;
   width: number;
@@ -86,6 +99,11 @@ const BLOCKS_MOVE: WallSenses = { ...NONE, move: 'normal' };
 const BLOCKS_SIGHT: WallSenses = { ...NONE, sight: 'normal' };
 
 const asset = (name: string) => `modules/${MODULE_ID}/assets/${name}.webp`;
+const burst = (name: string, cores: number): BurstArt => ({
+  cores: Array.from({ length: cores }, (_, index) => `modules/${MODULE_ID}/assets/bursts/${name}-core-${index + 1}.webp`),
+  ground: `modules/${MODULE_ID}/assets/bursts/${name}-ground.webp`,
+  spires: `modules/${MODULE_ID}/assets/bursts/${name}-spires.webp`,
+});
 const strip = (name: string, width: number) => ({ src: `modules/${MODULE_ID}/assets/strips/${name}.webp`, width });
 const above = (rank: number, base: number, every = 1) => Math.max(0, Math.floor((rank - base) / every));
 
@@ -288,6 +306,24 @@ export const SPECS: WallSpec[] = [
     hazards: () => [saveFor('fly', 'fortitude', noted('fly'))],
     style: { kind: 'band', color: 0xd4ecf2, alpha: 0.35 },
     img: 'icons/magic/air/fog-gas-smoke-swirling-white.webp',
+  },
+  {
+    slug: 'garden-of-stone',
+    spellId: 'YZiPAxdZFYXu6BvA',
+    key: 'garden',
+    baseRank: 3,
+    placement: 'burst',
+    lengthFeet: 10,
+    aroundFeet: 20,
+    thick: true,
+    senses: SOLID,
+    defense: (rank) => ({ ac: 10, hardness: 5, hp: 30 + 10 * above(rank, 3) }),
+    traits: ['earth'],
+    difficult: () => true,
+    hazards: ({ rank }) => [basicSave('rise', 'reflex', [dice(3 + above(rank, 3), 10, 'piercing')])],
+    style: { kind: 'solid', color: 0x8f8373, edge: 0x3e3730 },
+    burstArt: burst('garden-of-stone', 3),
+    img: asset('garden-of-stone'),
   },
   {
     slug: 'wall-of-fire',

@@ -155,6 +155,9 @@
                     {t('tester.ring')}
                   </button>
                 {/if}
+              {:else if row.spec.placement === 'burst'}
+                {@const spec = row.spec}
+                <button type="button" onclick={() => place(spec)}>{t('tester.burst')}</button>
               {:else}
                 {@const spec = row.spec}
                 <button type="button" onclick={() => place(spec)}>{t('tester.draw')}</button>

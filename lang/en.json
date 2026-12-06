@@ -576,6 +576,11 @@
           "adamantineStandard": "Standard-grade adamantine"
         }
       },
+      "garden": {
+        "name": "Garden of Stone",
+        "description": "A 10-foot-tall stalagmite filling a 10-foot burst. Smaller stalagmites make the area within 20 feet of it difficult terrain. If it survives to the end of the spell's duration, it remains as an ordinary, non-magical stalagmite.",
+        "destroyed": "The stalagmite of {name} crumbles. The ground it stood on and the smaller stalagmites around it stay difficult terrain until the spell ends."
+      },
       "earth": {
         "name": "Interposing Earth",
         "description": "A flimsy barrier of earth on the border between two squares. It grants standard cover against the triggering effect. If that effect damages the caster anyway, the barrier is destroyed and the damage drops by 2, or by 8 from 4th rank.",
@@ -638,6 +643,11 @@
           "label": "Arms",
           "when": "A creature ends its turn within 5 feet of the wall.",
           "prompt": "The arms of {spell} grasp at {name}."
+        },
+        "rise": {
+          "label": "Rising stalagmite",
+          "when": "When the spell is cast, every creature in the area takes the damage and is pushed to the nearest unoccupied space.",
+          "prompt": "The stalagmite of {spell} rises under {name}."
         },
         "remains": {
           "label": "Ice remains",

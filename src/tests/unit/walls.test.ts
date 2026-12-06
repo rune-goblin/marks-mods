@@ -5,11 +5,13 @@ import {
   cellsOf,
   fittedRepeat,
   gridSteps,
+  inCircle,
   joinLines,
   joinRuns,
   lineBetween,
   lineEnds,
   lightOverlap,
+  nearestOpen,
   overlapAlpha,
   pathLength,
   pointsAlong,
@@ -18,6 +20,7 @@ import {
   runMidpoint,
   samePoint,
   scatterAlong,
+  scatterRing,
   sectionCount,
   sectionsOf,
   segmentsOf,
@@ -89,6 +92,8 @@ describe('Hit Points by rank', () => {
     ['bonewall-bulwark', 5, 50],
     ['interposing-earth', 1, 5],
     ['interposing-earth', 4, 20],
+    ['garden-of-stone', 3, 30],
+    ['garden-of-stone', 5, 50],
   ])('%s at rank %i has %i Hit Points per section', (slug, rank, expected) => {
     expect(hp(slug, rank)).toBe(expected);
   });
@@ -480,6 +485,13 @@ describe('hazards', () => {
     expect(arms.outcome(criticalFailure).effects[0].condition?.slug).toBe('restrained');
   });
 
+  it('pierces creatures under a rising stalagmite with a basic Reflex save, 1d10 more each rank', () => {
+    const rise = only('garden-of-stone', 3);
+    expect(rise.roll).toEqual({ kind: 'save', save: 'reflex', basic: true });
+    expect(rise.outcome(failure).damage).toEqual([{ formula: '3d10', type: 'piercing' }]);
+    expect(only('garden-of-stone', 5).outcome(failure).damage?.[0].formula).toBe('5d10');
+  });
+
   it("chills creatures in a wall of ice's remains, once a section has left some", () => {
     expect(hazards('wall-of-ice', 5)).toEqual([]);
     expect(only('wall-of-ice', 5, { remains: true }).outcome(null).damage).toEqual([{ formula: '2d6', type: 'cold' }]);
@@ -563,5 +575,48 @@ describe('wall of flesh art', () => {
       expect(lang.flesh.features[feature], feature).toBeTypeOf('string');
     }
     expect(seen.size).toBe(3);
+  });
+});
+
+describe('bursts', () => {
+  const center = { x: 1000, y: 1000 };
+  const radius = 2 * S;
+  const box = (x: number, y: number, size = 1) => ({ x, y, width: size * S, height: size * S });
+
+  it('takes in the twelve squares of a 10-foot burst, leaving its corners out', () => {
+    const inside = [];
+    for (let x = 6; x < 14; x++) for (let y = 6; y < 14; y++) if (inCircle(box(x * S, y * S), center, radius, S)) inside.push([x, y]);
+    expect(inside).toHaveLength(12);
+    expect(inCircle(box(11 * S, 11 * S), center, radius, S)).toBe(false);
+    expect(inCircle(box(10 * S, 11 * S), center, radius, S)).toBe(true);
+  });
+
+  it('catches a large creature when any of its squares lies inside', () => {
+    expect(inCircle(box(11 * S, 10 * S, 2), center, radius, S)).toBe(true);
+    expect(inCircle(box(12 * S, 10 * S, 2), center, radius, S)).toBe(false);
+  });
+
+  it('pushes a creature at the edge one square outward', () => {
+    expect(nearestOpen(box(11 * S, 10 * S), center, radius, S, [])).toEqual({ x: 12 * S, y: 10 * S });
+    expect(nearestOpen(box(10 * S, 8 * S), center, radius, S, [])).toEqual({ x: 10 * S, y: 7 * S });
+  });
+
+  it('pushes past an occupied space to the next nearest, the burst’s open corner included', () => {
+    expect(nearestOpen(box(11 * S, 10 * S), center, radius, S, [box(12 * S, 10 * S)])).toEqual({ x: 11 * S, y: 11 * S });
+  });
+
+  it('strews the same sprites over the ring each time, each wholly inside it and barely turned', () => {
+    const scatter = { density: 0.5, smallest: 0.4, largest: 0.8, turn: 0.2 };
+    const chunks = scatterRing(center, radius, 6 * S, S, 'garden', scatter);
+    expect(chunks).toEqual(scatterRing(center, radius, 6 * S, S, 'garden', scatter));
+    expect(chunks.length).toBe(Math.round(Math.PI * (36 - 4) * 0.5));
+    for (const chunk of chunks) {
+      const distance = Math.hypot(chunk.x - center.x, chunk.y - center.y);
+      expect(chunk.size).toBeGreaterThanOrEqual(0.4 * S - 1e-6);
+      expect(chunk.size).toBeLessThanOrEqual(0.8 * S + 1e-6);
+      expect(distance - chunk.size / 2).toBeGreaterThanOrEqual(radius - 1e-6);
+      expect(distance + chunk.size / 2).toBeLessThanOrEqual(6 * S + 1e-6);
+      expect(Math.abs(chunk.rotation)).toBeLessThanOrEqual(0.2);
+    }
   });
 });

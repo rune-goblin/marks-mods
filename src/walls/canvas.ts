@@ -1,20 +1,25 @@
 import type { RegionDocumentPF2e, ScenePF2e, TokenDocumentPF2e } from 'foundry-pf2e';
 import { MODULE_ID } from '@/constants';
-import { CHUNK_FRAMES, fittedRepeat, pathLength, scatterAlong, stripMesh, type Path } from './rules';
-import { artOf, specFor } from './specs';
+import { CHUNK_FRAMES, fittedRepeat, pathLength, scatterAlong, scatterRing, seededRandom, stripMesh, type Chunk, type Path, type RingScatter } from './rules';
+import { artOf, specFor, type BurstArt } from './specs';
 import { isRemains, isSectionToken, remainsOn, remainsWidth, shownTo, standingPaths, wallColor, wallOf, wallsOn, type SpellWall } from './wall';
 
 type Graphics = foundry.canvas.primary.PrimaryGraphics;
 
 const CHUNK_SHEET = `modules/${MODULE_ID}/assets/rubble-stones.webp`;
-const CELL = 128;
 const DUST = 0x6e604e;
 const MITER_LIMIT = 3;
+/** How many grid squares one tile of a burst's ground spans. */
+const GROUND_SQUARES = 4;
+/** The ground fades out over this many grid squares at its outer edge, in this many steps. */
+const FEATHER = 0.4;
+const FEATHER_STEPS = 6;
+const SPIRES: RingScatter = { density: 0.45, smallest: 0.45, largest: 0.95, turn: 0.15 };
 
 let wallLayer: Graphics | null = null;
 let remainsLayer: Graphics | null = null;
-let frames: PIXI.Texture[] | null = null;
-const strips = new Map<string, Promise<PIXI.Texture | null>>();
+const textures = new Map<string, Promise<PIXI.Texture | null>>();
+const sheets = new Map<string, Promise<PIXI.Texture[] | null>>();
 /** Counts redraws, so a slow texture load can't draw over a newer one. */
 let drawn = 0;
 
@@ -87,8 +92,9 @@ function drawWall(graphics: Graphics, wall: SpellWall): void {
   stroke(graphics, runs);
 }
 
-function stripTexture(src: string): Promise<PIXI.Texture | null> {
-  let pending = strips.get(src);
+/** Loaded once per scene; wrapped so a strip or a ground can repeat along its length. */
+function artTexture(src: string): Promise<PIXI.Texture | null> {
+  let pending = textures.get(src);
   if (!pending) {
     pending = (foundry.canvas.loadTexture(src) as Promise<PIXI.Texture | null>)
       .then((texture) => {
@@ -96,9 +102,82 @@ function stripTexture(src: string): Promise<PIXI.Texture | null> {
         return texture ?? null;
       })
       .catch(() => null);
-    strips.set(src, pending);
+    textures.set(src, pending);
   }
   return pending;
+}
+
+/** A sheet of `CHUNK_FRAMES` sprites, three across and two down. */
+function sheetFrames(src: string): Promise<PIXI.Texture[] | null> {
+  let pending = sheets.get(src);
+  if (!pending) {
+    pending = (foundry.canvas.loadTexture(src) as Promise<PIXI.Texture | null>)
+      .then((sheet) => {
+        if (!sheet) return null;
+        const [width, height] = [sheet.width / 3, sheet.height / 2];
+        return Array.from(
+          { length: CHUNK_FRAMES },
+          (_, index) =>
+            new PIXI.Texture(sheet.baseTexture, new PIXI.Rectangle((index % 3) * width, Math.floor(index / 3) * height, width, height)),
+        );
+      })
+      .catch(() => null);
+    sheets.set(src, pending);
+  }
+  return pending;
+}
+
+function addChunk(container: Graphics, frames: PIXI.Texture[], chunk: Chunk, tint: number): void {
+  const texture = frames[chunk.frame];
+  const sprite = new PIXI.Sprite(texture);
+  sprite.anchor.set(0.5);
+  sprite.position.set(chunk.x, chunk.y);
+  sprite.rotation = chunk.rotation;
+  sprite.scale.set(chunk.size / Math.max(texture.width, texture.height));
+  sprite.tint = blend(multiply(0xffffff, chunk.shade), tint);
+  container.addChild(sprite);
+}
+
+interface BurstTextures {
+  core: PIXI.Texture;
+  ground: PIXI.Texture;
+  spires: PIXI.Texture[];
+}
+
+async function burstTextures(art: BurstArt, seed: string): Promise<BurstTextures | null> {
+  const variant = art.cores[Math.floor(seededRandom(seed)() * art.cores.length)];
+  const [core, ground, spires] = await Promise.all([artTexture(variant), artTexture(art.ground), sheetFrames(art.spires)]);
+  return core && ground && spires ? { core, ground, spires } : null;
+}
+
+/** A burst seen from above: tiled ground fading out at its edge, spires strewn over it, and the core while it stands. */
+function drawBurst(container: Graphics, wall: SpellWall, art: BurstTextures): void {
+  const step = canvas.dimensions.size;
+  const { center, radius } = wall.core!;
+  const outer = radius + ((wall.spec.aroundFeet ?? 0) * step) / canvas.dimensions.distance;
+  const feather = step * FEATHER;
+  const scale = (step * GROUND_SQUARES) / art.ground.width;
+  // Anchored on the burst, so its ground looks the same wherever it's placed.
+  const matrix = new PIXI.Matrix().scale(scale, scale).translate(center.x, center.y);
+  const ring = (from: number, to: number, alpha: number) => {
+    container.beginTextureFill({ texture: art.ground, matrix, alpha }).drawCircle(center.x, center.y, to);
+    if (from > 0) container.beginHole().drawCircle(center.x, center.y, from).endHole();
+    container.endFill();
+  };
+  ring(0, outer - feather, 1);
+  for (let n = 0; n < FEATHER_STEPS; n++) {
+    const from = outer - feather + (feather * n) / FEATHER_STEPS;
+    ring(from, from + feather / FEATHER_STEPS, 1 - (n + 0.5) / FEATHER_STEPS);
+  }
+  for (const chunk of scatterRing(center, radius, outer - feather, step, wall.region.id, SPIRES)) {
+    addChunk(container, art.spires, chunk, 0xffffff);
+  }
+  if (!standingPaths(wall).length) return;
+  const core = new PIXI.Sprite(art.core);
+  core.anchor.set(0.5);
+  core.position.set(center.x, center.y);
+  core.width = core.height = radius * 2;
+  container.addChild(core);
 }
 
 function stripOf(texture: PIXI.Texture, path: Path, width: number, repeat: number): PIXI.Mesh {
@@ -118,42 +197,38 @@ function drawStrip(container: Graphics, wall: SpellWall, texture: PIXI.Texture):
   }
 }
 
+type WallArt = { strip: PIXI.Texture } | { burst: BurstTextures } | null;
+
+async function wallArt(wall: SpellWall): Promise<WallArt> {
+  if (wall.core && wall.spec.burstArt) {
+    const burst = await burstTextures(wall.spec.burstArt, wall.region.id);
+    if (burst) return { burst };
+  }
+  const strip = artOf(wall.spec, wall.flag.choice).strip;
+  const texture = strip ? await artTexture(strip.src) : null;
+  return texture ? { strip: texture } : null;
+}
+
 async function drawWalls(scene: ScenePF2e): Promise<void> {
   const turn = ++drawn;
   const walls = wallsOn(scene).filter(shownTo);
-  const textures = await Promise.all(
-    walls.map((wall) => {
-      const art = artOf(wall.spec, wall.flag.choice).strip;
-      return art ? stripTexture(art.src) : null;
-    }),
-  );
+  const art = await Promise.all(walls.map(wallArt));
   if (turn !== drawn || canvas.scene !== scene) return;
   if (!wallLayer || wallLayer.destroyed) wallLayer = layer(0);
   wallLayer.clear();
   for (const child of wallLayer.removeChildren()) child.destroy();
   walls.forEach((wall, index) => {
-    const texture = textures[index];
-    if (texture) drawStrip(wallLayer!, wall, texture);
+    const found = art[index];
+    if (found && 'burst' in found) drawBurst(wallLayer!, wall, found.burst);
+    else if (found) drawStrip(wallLayer!, wall, found.strip);
     else drawWall(wallLayer!, wall);
   });
 }
 
-async function chunkFrames(): Promise<PIXI.Texture[] | null> {
-  if (frames) return frames;
-  const sheet = (await foundry.canvas.loadTexture(CHUNK_SHEET)) as PIXI.Texture | null;
-  if (!sheet) return null;
-  frames = Array.from(
-    { length: CHUNK_FRAMES },
-    (_, index) =>
-      new PIXI.Texture(sheet.baseTexture, new PIXI.Rectangle((index % 3) * CELL, Math.floor(index / 3) * CELL, CELL, CELL)),
-  );
-  return frames;
-}
-
 /** Each fallen section leaves the same scatter on every client, seeded by its region. */
 async function drawRemains(scene: ScenePF2e): Promise<void> {
-  const textures = await chunkFrames();
-  if (!textures || canvas.scene !== scene) return;
+  const frames = await sheetFrames(CHUNK_SHEET);
+  if (!frames || canvas.scene !== scene) return;
   if (!remainsLayer || remainsLayer.destroyed) remainsLayer = layer(-1);
   for (const child of remainsLayer.removeChildren()) child.destroy();
   remainsLayer.clear();
@@ -164,15 +239,7 @@ async function drawRemains(scene: ScenePF2e): Promise<void> {
     // A faint dust over the band marks the difficult terrain where the gravel thins out.
     remainsLayer.lineStyle({ width, color: blend(DUST, tint), alpha: 0.22, cap: PIXI.LINE_CAP.BUTT });
     stroke(remainsLayer, [{ points: pile.run, closed: false }]);
-    for (const chunk of scatterAlong(pile.run, width, step, pile.id)) {
-      const sprite = new PIXI.Sprite(textures[chunk.frame]);
-      sprite.anchor.set(0.5);
-      sprite.position.set(chunk.x, chunk.y);
-      sprite.rotation = chunk.rotation;
-      sprite.scale.set(chunk.size / CELL);
-      sprite.tint = blend(multiply(0xffffff, chunk.shade), tint);
-      remainsLayer.addChild(sprite);
-    }
+    for (const chunk of scatterAlong(pile.run, width, step, pile.id)) addChunk(remainsLayer, frames, chunk, tint);
   }
 }
 
@@ -188,8 +255,8 @@ function tearDown(): void {
   wallLayer = null;
   remainsLayer = null;
   // Foundry may free unused textures between scenes; they load again from its cache.
-  frames = null;
-  strips.clear();
+  textures.clear();
+  sheets.clear();
 }
 
 export function registerWallCanvas(): void {

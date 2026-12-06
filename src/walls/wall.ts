@@ -6,10 +6,12 @@ import { castSpell, pf2eRegionFlags, placeRegion, shapeSources, spellAt, type Sh
 import type { Hazard, HazardState } from './hazards';
 import {
   cellsOf,
+  inCircle,
   joinLines,
   joinRuns,
   lightOverlap,
   lineBetween,
+  nearestOpen,
   overlapAlpha,
   pointsAlong,
   ringPath,
@@ -18,6 +20,7 @@ import {
   sectionsOf,
   segmentsOf,
   squaresBeside,
+  type Box,
   type Path,
   type Point,
 } from './rules';
@@ -79,6 +82,8 @@ export interface SpellWall {
   sections: Point[][];
   /** How wide the wall's area is, in pixels. */
   width: number;
+  /** A burst's core, at the middle of its region. */
+  core: { center: Point; radius: number } | null;
 }
 
 type Shape = ShapeSource & { hole?: boolean; width?: number; height?: number; innerWidth?: number; outerWidth?: number };
@@ -131,32 +136,41 @@ function shapesOf(region: RegionDocumentPF2e): Shape[] {
   return shapeSources(region) as Shape[];
 }
 
-function geometryOf(region: RegionDocumentPF2e): { path: Path | null; cells: Point[]; width: number } {
+type Geometry = Pick<SpellWall, 'path' | 'cells' | 'width' | 'core'>;
+
+function geometryOf(region: RegionDocumentPF2e, spec: WallSpec): Geometry {
   const shapes = shapesOf(region).filter((shape) => !shape.hole);
+  if (spec.placement === 'burst') {
+    // Bursts placed before the region took in the core were rings around it; they share its centre.
+    const area = shapes.find((shape) => shape.type === 'circle' || shape.type === 'ring');
+    if (!area) return { path: null, cells: [], width: 0, core: null };
+    const core = { center: { x: area.x, y: area.y }, radius: spec.lengthFeet * pixelsPerFoot(region.parent) };
+    return { path: ringPath(core.center, core.radius), cells: [], width: core.radius * 2, core };
+  }
   const step = region.parent?.grid.size ?? canvas.dimensions.size;
   const ring = shapes.find((shape) => shape.type === 'ring' || shape.type === 'circle');
   if (ring?.radius) {
     const width = ring.type === 'ring' ? (ring.innerWidth ?? 0) + (ring.outerWidth ?? 0) : step;
-    return { path: ringPath({ x: ring.x, y: ring.y }, ring.radius), cells: [], width };
+    return { path: ringPath({ x: ring.x, y: ring.y }, ring.radius), cells: [], width, core: null };
   }
   const lines = shapes.filter((shape) => shape.type === 'line');
   if (lines.length) {
     const path = joinLines(lines.map((line) => ({ x: line.x, y: line.y, length: line.length ?? 0, rotation: line.rotation ?? 0 })));
-    return { path, cells: [], width: lines[0].width ?? step };
+    return { path, cells: [], width: lines[0].width ?? step, core: null };
   }
   const cells = shapes.filter((shape) => shape.type === 'rectangle').map(({ x, y }) => ({ x, y }));
-  return { path: null, cells, width: step };
+  return { path: null, cells, width: step, core: null };
 }
 
 export function wallOf(region: RegionDocumentPF2e): SpellWall | null {
   const flag = readFlag(region.flags[MODULE_ID]?.[REGION_FLAG]);
   const spec = flag ? specFor(flag.slug) : null;
   if (!flag || !spec) return null;
-  const { path, cells, width } = geometryOf(region);
-  if (!path && !cells.length) return null;
+  const geometry = geometryOf(region, spec);
+  if (!geometry.path && !geometry.cells.length) return null;
   const sectionPx = hasHitPoints(spec) && spec.sectionFeet ? spec.sectionFeet * pixelsPerFoot(region.parent) : null;
-  const sections = path ? sectionsOf(path, sectionPx) : [];
-  return { region, spec, flag, path, cells, sections, width };
+  const sections = geometry.path ? sectionsOf(geometry.path, sectionPx) : [];
+  return { region, spec, flag, sections, ...geometry };
 }
 
 export function wallsOn(scene: ScenePF2e | null): SpellWall[] {
@@ -260,18 +274,42 @@ export async function changeFlag(wall: SpellWall, changes: FlagChange): Promise<
   game.socket.emit(CHANNEL, request, { recipients: [gm.id] });
 }
 
-/** A line or ring PF2e places from the spell card becomes the wall, tagged on the placing client. */
+/**
+ * A burst stands on a grid point. Its region takes in the core as well as the surroundings: walls
+ * block the core while it stands, and the ground it stood on stays difficult terrain once it falls.
+ */
+function burstShape(spec: WallSpec, center: Point): object {
+  const snapped = canvas.grid.getSnappedPoint(center, { mode: CONST.GRID_SNAPPING_MODES.VERTEX });
+  return { type: 'circle', ...snapped, radius: feetToPixels(spec.lengthFeet + (spec.aroundFeet ?? 0)) };
+}
+
+/** A placed burst's area, from its circle or from the smaller circle PF2e places for the spell's own area. */
+function burstShapes(region: RegionDocumentPF2e, spec: WallSpec): object[] | null {
+  const shape = shapesOf(region).find((candidate) => !candidate.hole && ['ring', 'circle'].includes(candidate.type));
+  return shape ? [burstShape(spec, { x: shape.x, y: shape.y })] : null;
+}
+
+/** A line, ring or burst PF2e places from the spell card becomes the wall, tagged on the placing client. */
 function onPreCreateRegion(region: RegionDocumentPF2e): void {
+  const own = readFlag(region.flags[MODULE_ID]?.[REGION_FLAG]);
+  if (own) {
+    const spec = specFor(own.slug);
+    const shapes = spec?.placement === 'burst' ? burstShapes(region, spec) : null;
+    if (shapes) region.updateSource({ shapes } as never);
+    return;
+  }
   const { origin } = pf2eRegionFlags(region);
   const spec = specFor(origin?.slug);
-  if (!spec || spec.placement !== 'line' || region.flags[MODULE_ID]?.[REGION_FLAG]) return;
-  if (!shapesOf(region).some((shape) => ['line', 'ring', 'circle'].includes(shape.type))) return;
+  if (!spec || (spec.placement !== 'line' && spec.placement !== 'burst')) return;
+  const shapes = spec.placement === 'burst' ? burstShapes(region, spec) : null;
+  if (spec.placement === 'burst' ? !shapes : !shapesOf(region).some((shape) => ['line', 'ring', 'circle'].includes(shape.type))) return;
   const flag = flagFor(spec, castSpell(region), origin?.actor ?? null);
   region.updateSource({
     name: spellName(spec),
     visibility: CONST.REGION_VISIBILITY.LAYER,
     flags: { [MODULE_ID]: { [REGION_FLAG]: flag } },
-  });
+    ...(shapes ? { shapes, displayMeasurements: false } : {}),
+  } as never);
 }
 
 /** The placing client rolls a chromatic wall's colour, since dice can't roll inside the creation. */
@@ -355,20 +393,31 @@ function tokenCenter(token: TokenDocumentPF2e, step: number): Point {
   return { x: token.x + (token.width * step) / 2, y: token.y + (token.height * step) / 2 };
 }
 
+/** Where a section's token stands: halfway along its section, or at the middle of a burst. */
+function sectionPoint(wall: SpellWall, index: number): Point {
+  return wall.core?.center ?? runMidpoint(wall.sections[index]);
+}
+
+/** A burst's one token stands a full square at its middle, where it's easy to target. */
+function tokenSize(spec: WallSpec): number {
+  return spec.placement === 'burst' ? 1 : TOKEN_SIZE;
+}
+
 function tokenData(wall: SpellWall, actor: ActorPF2e, index: number): object {
   const spec = wall.spec as WallSpec & { defense(rank: number): { ac: number; hardness: number; hp: number } };
   const defense = spec.defense(wall.flag.rank, wall.flag.choice);
   const step = wall.region.parent?.grid.size ?? canvas.dimensions.size;
-  const center = runMidpoint(wall.sections[index]);
-  const size = step * TOKEN_SIZE;
+  const center = sectionPoint(wall, index);
+  const scale = tokenSize(spec);
+  const size = step * scale;
   return {
     name: spellName(spec),
     actorId: actor.id,
     actorLink: false,
     x: center.x - size / 2,
     y: center.y - size / 2,
-    width: TOKEN_SIZE,
-    height: TOKEN_SIZE,
+    width: scale,
+    height: scale,
     // The GM reveals an unseen wall's token once the party knows it's there.
     hidden: !!spec.invisible,
     texture: { src: artOf(spec, wall.flag.choice).img ?? actor.img },
@@ -411,7 +460,7 @@ async function syncTokens(scene: ScenePF2e, wall: SpellWall): Promise<void> {
       gone.push(token.id);
       continue;
     }
-    const center = runMidpoint(run);
+    const center = sectionPoint(wall, index);
     const size = step * token.width;
     const changes: Record<string, unknown> = {};
     if (!samePoint(tokenCenter(token, step), center)) Object.assign(changes, { x: center.x - size / 2, y: center.y - size / 2 });
@@ -585,11 +634,41 @@ async function offerChoice(region: RegionDocumentPF2e, userId: string): Promise<
   } as never);
 }
 
+/** The stalagmite rises under the creatures in its area and pushes each to the nearest unoccupied space. */
+async function pushOut(scene: ScenePF2e, regionId: string): Promise<void> {
+  const region = scene.regions.get(regionId) as RegionDocumentPF2e | undefined;
+  const wall = region ? wallOf(region) : null;
+  if (!wall?.core || wall.flag.down.length) return;
+  const { center, radius } = wall.core;
+  const step = scene.grid.size;
+  const boxOf = (token: TokenDocumentPF2e): Box => ({ x: token.x, y: token.y, width: token.width * step, height: token.height * step });
+  const tokens = (scene.tokens.contents as TokenDocumentPF2e[]).filter((token) => !isSectionToken(token));
+  const caught = tokens.filter((token) => token.actor?.isOfType('creature') && inCircle(boxOf(token), center, radius, step));
+  if (!caught.length) return;
+  const occupied = tokens.filter((token) => !caught.includes(token)).map(boxOf);
+  const updates = caught.map((token) => {
+    const to = nearestOpen(boxOf(token), center, radius, step, occupied);
+    occupied.push({ ...boxOf(token), ...to });
+    return { _id: token.id, x: to.x, y: to.y };
+  });
+  await scene.updateEmbeddedDocuments('Token', updates, { constrainOptions: FREE_MOVE } as never);
+}
+
+function push(scene: ScenePF2e | null, region: RegionDocumentPF2e): void {
+  if (scene && isActiveGM() && wallOf(region)?.core) enqueue(scene, region.id, () => pushOut(scene, region.id));
+}
+
 function onCreateRegion(region: RegionDocumentPF2e, _options: unknown, userId: string): void {
   if (!wallOf(region)) return;
   void rollColor(region, userId);
   void offerChoice(region, userId);
+  push(region.parent, region);
   sync(region.parent, region.id);
+}
+
+/** A burst laid down again rises under whoever stands there now. */
+function onShapesChange(region: RegionDocumentPF2e, changes: { shapes?: unknown }): void {
+  if (changes.shapes) push(region.parent, region);
 }
 
 function onRegionChange(region: RegionDocumentPF2e): void {
@@ -601,8 +680,8 @@ async function markDown(scene: ScenePF2e, ref: SectionRef): Promise<void> {
   const wall = region ? wallOf(region) : null;
   if (!wall || wall.flag.down.includes(ref.index)) return;
   const down = [...wall.flag.down, ref.index];
-  // With every section fallen the spell is over, unless remains still mark where it stood.
-  if (!wall.spec.remains && wall.sections.every((_, index) => down.includes(index))) {
+  // With every section fallen the spell is over, unless remains or a burst's surroundings outlast it.
+  if (!wall.spec.remains && !wall.spec.aroundFeet && wall.sections.every((_, index) => down.includes(index))) {
     await dismissWall(scene, wall.region.id);
     return;
   }
@@ -757,6 +836,10 @@ function lineShapeFor(spec: WallSpec): object {
   return { type: 'line', x: 0, y: 0, length: feetToPixels(spec.lengthFeet), width: canvas.dimensions.size, rotation: 0 };
 }
 
+function burstShapeFor(spec: WallSpec): object {
+  return { type: 'circle', x: 0, y: 0, radius: feetToPixels(spec.lengthFeet + (spec.aroundFeet ?? 0)) };
+}
+
 function ringShapeFor(spec: WallSpec): object {
   const half = spec.thick ? canvas.dimensions.size / 2 : canvas.dimensions.size / 10;
   return { type: 'ring', x: 0, y: 0, radius: feetToPixels(spec.ringRadiusFeet ?? 10), innerWidth: half, outerWidth: half };
@@ -778,7 +861,8 @@ function regionData(spec: WallSpec, flag: WallFlag, shapes: object[]): object {
     shapes,
     color: game.user.color.toString(),
     highlightMode: 'coverage',
-    displayMeasurements: true,
+    // Foundry measures a ring along its middle, which marks neither the burst's edge nor its surroundings'.
+    displayMeasurements: spec.placement !== 'burst',
     visibility: CONST.REGION_VISIBILITY.LAYER,
     flags: { [MODULE_ID]: { [REGION_FLAG]: flag } },
   };
@@ -869,6 +953,10 @@ export async function placeSpellWall(slug: string, options: PlaceOptions = {}): 
     await placeRegion(regionData(spec, flag, [ring ? ringShapeFor(spec) : lineShapeFor(spec)]));
     return;
   }
+  if (spec.placement === 'burst') {
+    await placeRegion(regionData(spec, flag, [burstShapeFor(spec)]));
+    return;
+  }
   const path = await draw(spec);
   if (path) await createRegion(regionData(spec, flag, drawnShapes(spec, path)));
 }
@@ -913,6 +1001,12 @@ export async function redraw(wall: SpellWall): Promise<void> {
       { create: false },
     );
     shapes = placed ? shapeSources(placed).filter((shape) => !(shape as Shape).hole) : null;
+  } else if (spec.placement === 'burst') {
+    const placed = await placeRegion(
+      { name: region.name, shapes: [burstShapeFor(spec)], color: game.user.color.toString(), displayMeasurements: false },
+      { create: false },
+    );
+    shapes = placed ? burstShapes(placed, spec) : null;
   } else {
     const path = await draw(spec);
     shapes = path ? drawnShapes(spec, path) : null;
@@ -1084,7 +1178,7 @@ function onRenderMessage(message: ChatMessagePF2e, html: HTMLElement): void {
   if (!found || !buttons || !found.spell.actor.isOwner) return;
   const { spell, spec } = found;
   const name = spellName(spec);
-  if (spec.placement !== 'line') {
+  if (spec.placement === 'edges' || spec.placement === 'squares') {
     buttons.append(cardButton(localize('draw', { name }), () => void placeSpellWall(spec.slug, { spell })));
   }
   if (spec.ringFromRank && rankOf(spec, spell.rank) >= spec.ringFromRank) {
@@ -1131,6 +1225,7 @@ export function registerWalls(): void {
   Hooks.on('createRegion', onCreateRegion);
   Hooks.on('updateRegion', onRegionChange);
   Hooks.on('updateRegion', onChoiceChange);
+  Hooks.on('updateRegion', onShapesChange);
   Hooks.on('deleteRegion', onRegionChange);
   Hooks.on('updateToken', onUpdateToken);
   Hooks.on('deleteToken', onDeleteToken);

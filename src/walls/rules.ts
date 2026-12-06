@@ -199,10 +199,8 @@ export interface Chunk {
  * What a fallen section leaves, dense enough to read as difficult terrain: a heap of larger chunks
  * along the break, over a carpet of gravel across a band `width` pixels wide.
  */
-export function scatterAlong(run: Point[], width: number, step: number, seed: string, heap = 14, carpet = 18): Chunk[] {
-  const random = seededRandom(seed);
-  const chunks: Chunk[] = [];
-  const chunk = (x: number, y: number, size: number): Chunk => ({
+function chunkMaker(random: () => number): (x: number, y: number, size: number) => Chunk {
+  return (x, y, size) => ({
     x,
     y,
     frame: Math.floor(random() * CHUNK_FRAMES),
@@ -210,6 +208,12 @@ export function scatterAlong(run: Point[], width: number, step: number, seed: st
     rotation: random() * Math.PI * 2,
     shade: 0.8 + 0.25 * random(),
   });
+}
+
+export function scatterAlong(run: Point[], width: number, step: number, seed: string, heap = 14, carpet = 18): Chunk[] {
+  const random = seededRandom(seed);
+  const chunks: Chunk[] = [];
+  const chunk = chunkMaker(random);
   const half = width / 2;
   for (const [a, b] of legs({ points: run, closed: false })) {
     const length = distance(a, b);
@@ -397,4 +401,78 @@ export function stripMesh(path: Path, width: number, repeat: number, miterLimit 
 /** A repeat length that fits a whole number of repeats into a closed loop, so the pattern meets itself. */
 export function fittedRepeat(length: number, repeat: number): number {
   return length / Math.max(1, Math.round(length / repeat));
+}
+
+export interface RingScatter {
+  /** Sprites to a grid square. */
+  density: number;
+  /** Across, in grid squares. */
+  smallest: number;
+  largest: number;
+  /** The most a sprite turns either way, in radians, so light painted into it still falls from one side. */
+  turn: number;
+}
+
+/** Sprites strewn evenly over the ring between `inner` and `outer`, each wholly inside it. */
+export function scatterRing(center: Point, inner: number, outer: number, step: number, seed: string, scatter: RingScatter): Chunk[] {
+  const random = seededRandom(seed);
+  const chunk = chunkMaker(random);
+  const count = Math.round(((Math.PI * (outer ** 2 - inner ** 2)) / step ** 2) * scatter.density);
+  return Array.from({ length: count }, () => {
+    const size = step * (scatter.smallest + (scatter.largest - scatter.smallest) * random());
+    const [near, far] = [inner + size / 2, Math.max(inner + size / 2, outer - size / 2)];
+    // The square root spreads the points evenly over the ring's area, not bunched at its middle.
+    const distance = Math.sqrt(near ** 2 + random() * (far ** 2 - near ** 2));
+    const angle = random() * Math.PI * 2;
+    const placed = chunk(center.x + distance * Math.cos(angle), center.y + distance * Math.sin(angle), size);
+    return { ...placed, rotation: (random() * 2 - 1) * scatter.turn };
+  });
+}
+
+/** A token's space on the canvas, in pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A burst takes in a square whose centre lies inside it, so a creature is in the area when any of its squares is. */
+export function inCircle(box: Box, center: Point, radius: number, step: number): boolean {
+  const columns = Math.max(1, Math.round(box.width / step));
+  const rows = Math.max(1, Math.round(box.height / step));
+  for (let column = 0; column < columns; column++) {
+    for (let row = 0; row < rows; row++) {
+      const x = box.x + ((column + 0.5) * box.width) / columns;
+      const y = box.y + ((row + 0.5) * box.height) / rows;
+      if (Math.hypot(x - center.x, y - center.y) < radius - 1e-6) return true;
+    }
+  }
+  return false;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  const gap = 1e-6;
+  return a.x < b.x + b.width - gap && b.x < a.x + a.width - gap && a.y < b.y + b.height - gap && b.y < a.y + a.height - gap;
+}
+
+/**
+ * The nearest whole-square move that takes a token out of the circle and off every occupied space.
+ * Of equally near spaces it takes the one farthest from the centre, the way the stalagmite pushes.
+ */
+export function nearestOpen(box: Box, center: Point, radius: number, step: number, occupied: Box[]): Point {
+  const reach = Math.ceil((radius + Math.max(box.width, box.height)) / step) + 6;
+  let best: { point: Point; distance: number; outward: number } | null = null;
+  for (let dx = -reach; dx <= reach; dx++) {
+    for (let dy = -reach; dy <= reach; dy++) {
+      const candidate = { ...box, x: box.x + dx * step, y: box.y + dy * step };
+      if (inCircle(candidate, center, radius, step) || occupied.some((other) => overlaps(candidate, other))) continue;
+      const distance = Math.hypot(dx, dy);
+      const outward = Math.hypot(candidate.x + box.width / 2 - center.x, candidate.y + box.height / 2 - center.y);
+      const nearer = !best || distance < best.distance - 1e-9;
+      const tied = best && Math.abs(distance - best.distance) <= 1e-9 && outward > best.outward + 1e-9;
+      if (nearer || tied) best = { point: { x: candidate.x, y: candidate.y }, distance, outward };
+    }
+  }
+  return best?.point ?? { x: box.x, y: box.y };
 }
