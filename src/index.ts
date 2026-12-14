@@ -4,6 +4,7 @@ import { MODULE_ID } from './constants';
 import { FEATURES, featureEnabled, registerSettings, type Feature } from './settings';
 import { registerSpellAreas } from './shared/spellAreas';
 import { registerCounteract } from './counteract';
+import { registerFog } from './fog';
 import { registerGlimpse } from './glimpse';
 import { placePrismaticSphere, placePrismaticWall, registerPrismatic } from './prismatic';
 import { registerSell } from './sell';
@@ -26,6 +27,7 @@ const REGISTER: Record<Feature, () => void> = {
     registerWalls();
   },
   sell: registerSell,
+  fog: registerFog,
 };
 
 Hooks.once('init', () => {

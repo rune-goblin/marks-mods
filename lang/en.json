@@ -34,6 +34,13 @@
         "noCast": "The cast did not go through, so no missiles were fired."
       }
     },
+    "fog": {
+      "toolclip": "Shift-Click to clear it for all players.",
+      "title": "Clear Fog of War?",
+      "confirm": "This will mark this whole Scene as explored for all players and replace their current exploration.",
+      "cleared": "Fog of war cleared for all players in this Scene.",
+      "disabled": "This Scene needs token vision and fog exploration turned on before its fog can be cleared."
+    },
     "glimpse": {
       "effect": {
         "granted": "Granted by {spell}",
@@ -236,6 +243,10 @@
         "sell": {
           "name": "Sell from party stash",
           "hint": "A sell button on each item in the party sheet's inventory."
+        },
+        "fog": {
+          "name": "Clear fog of war",
+          "hint": "Shift-click Reset Fog of War in the lighting controls to clear the fog for all players."
         }
       },
       "awardXpOnCombatEnd": {

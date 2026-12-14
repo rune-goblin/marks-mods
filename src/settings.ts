@@ -1,6 +1,6 @@
 import { MODULE_ID } from './constants';
 
-export const FEATURES = ['xp', 'barrage', 'counteract', 'glimpse', 'walls', 'sell'] as const;
+export const FEATURES = ['xp', 'barrage', 'counteract', 'glimpse', 'walls', 'sell', 'fog'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const AWARD_XP_ON_COMBAT_END = 'awardXpOnCombatEnd';
