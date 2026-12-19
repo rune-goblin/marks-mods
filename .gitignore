@@ -18,8 +18,8 @@ _foundry-modules
 
 # Playwright e2e harness (all generated locally)
 test/foundry-data/
-test-results/
-playwright-report/
+test/e2e-report/
+test/e2e-results/
 playwright/.cache/
 
 # Standalone effect previews, built by `npm run prototype`
