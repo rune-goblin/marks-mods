@@ -6,6 +6,7 @@ import { registerSpellAreas } from './shared/spellAreas';
 import { registerCounteract } from './counteract';
 import { registerFog } from './fog';
 import { registerGlimpse } from './glimpse';
+import { registerHoverFade } from './hoverFade';
 import { placePrismaticSphere, placePrismaticWall, registerPrismatic } from './prismatic';
 import { registerSell } from './sell';
 import { drawWallOfStone, openWallTester, placeSpellWall, placeWallOfForce, registerWalls } from './walls';
@@ -28,6 +29,7 @@ const REGISTER: Record<Feature, () => void> = {
   },
   sell: registerSell,
   fog: registerFog,
+  hoverFade: registerHoverFade,
 };
 
 Hooks.once('init', () => {

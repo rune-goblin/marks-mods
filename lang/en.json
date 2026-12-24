@@ -247,6 +247,10 @@
         "fog": {
           "name": "Clear fog of war",
           "hint": "Shift-click Reset Fog of War in the lighting controls to clear the fog for all players."
+        },
+        "hoverFade": {
+          "name": "Roof fade speed",
+          "hint": "Sets how quickly roofs and overhead tiles fade when the pointer rests on them, in every scene."
         }
       },
       "awardXpOnCombatEnd": {
@@ -256,6 +260,14 @@
       "sellPercent": {
         "name": "Sell percentage",
         "hint": "The share of an item's value the party gets when it sells from the party stash. Treasure such as gems and art objects always sells at full value."
+      },
+      "hoverFadeDelay": {
+        "name": "Roof fade delay (ms)",
+        "hint": "The wait before a roof starts to fade out or back in. Foundry's own value is 250."
+      },
+      "hoverFadeDuration": {
+        "name": "Roof fade duration (ms)",
+        "hint": "The time a roof takes to fade out or back in. Foundry's own value is 750."
       }
     },
     "sell": {
