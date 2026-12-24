@@ -7,6 +7,7 @@ export const AWARD_XP_ON_COMBAT_END = 'awardXpOnCombatEnd';
 export const SELL_PERCENT = 'sellPercent';
 export const HOVER_FADE_DELAY = 'hoverFadeDelay';
 export const HOVER_FADE_DURATION = 'hoverFadeDuration';
+export const ANIMATE_FLOORS = 'animateFloors';
 
 const HOVER_FADE_DEFAULTS = { [HOVER_FADE_DELAY]: 125, [HOVER_FADE_DURATION]: 350 } as const;
 type HoverFadeKey = keyof typeof HOVER_FADE_DEFAULTS;
@@ -58,6 +59,15 @@ const FEATURE_OPTIONS: Partial<Record<Feature, () => void>> = {
   hoverFade: () => {
     registerHoverFadeMs(HOVER_FADE_DELAY);
     registerHoverFadeMs(HOVER_FADE_DURATION);
+    game.settings.register(MODULE_ID, ANIMATE_FLOORS, {
+      name: `${MODULE_ID}.settings.${ANIMATE_FLOORS}.name`,
+      hint: `${MODULE_ID}.settings.${ANIMATE_FLOORS}.hint`,
+      scope: 'world',
+      config: true,
+      type: Boolean,
+      default: true,
+      onChange: () => hoverFadeChanged?.(),
+    });
   },
 };
 
@@ -89,6 +99,10 @@ export function awardXpOnCombatEnd(): boolean {
 export function sellPercent(): number {
   const value = Number(game.settings.get(MODULE_ID, SELL_PERCENT));
   return Number.isFinite(value) ? value : 50;
+}
+
+export function animateFloors(): boolean {
+  return game.settings.get(MODULE_ID, ANIMATE_FLOORS) === true;
 }
 
 export function hoverFadeMs(key: HoverFadeKey): number {

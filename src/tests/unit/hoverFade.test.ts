@@ -14,7 +14,11 @@ beforeEach(() => {
   values.clear();
   registered.clear();
   Object.assign(hoverFade, { delay: 250, duration: 750 });
-  vi.stubGlobal('foundry', { data: { fields: { NumberField: class {} } } });
+  vi.stubGlobal('foundry', {
+    data: { fields: { NumberField: class {} } },
+    canvas: { primary: { PrimarySpriteMesh: class { updateTransform() {} } } },
+  });
+  vi.stubGlobal('Hooks', { on: vi.fn() });
   vi.stubGlobal('CONFIG', { Canvas: { hoverFade } });
   vi.stubGlobal('game', {
     settings: {
@@ -44,4 +48,20 @@ it('leaves the timing to Foundry while the feature is off', async () => {
   (await import('@/settings')).registerSettings();
   registered.get('hoverFadeDelay')!.onChange!();
   expect(hoverFade).toEqual({ delay: 250, duration: 750 });
+});
+
+it('animates floors unless the checkbox is cleared', async () => {
+  const { PrimarySpriteMesh } = (foundry as any).canvas.primary;
+  (await import('@/settings')).registerSettings();
+  (await import('@/hoverFade')).registerHoverFade();
+  const mesh = new PrimarySpriteMesh();
+  Object.assign(mesh, { occlusionMode: 2, elevation: 10, _occludedBySameElevationSurfaces: true, _occlusionState: { surface: 1 } });
+  mesh.updateTransform();
+  expect(mesh._occlusionState.surface).toBe(0);
+
+  values.set('animateFloors', false);
+  registered.get('animateFloors')!.onChange!();
+  mesh._occlusionState.surface = 1;
+  mesh.updateTransform();
+  expect(mesh._occlusionState.surface).toBe(1);
 });
