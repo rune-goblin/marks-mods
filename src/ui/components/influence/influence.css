@@ -1,0 +1,118 @@
+/* Zero specificity, so each component's own rules win; every property Foundry gives a control is set. */
+:where(.influence) {
+  --inf-gold: #c5a253;
+  --inf-accent: #e2684a;
+  --inf-ink: #ece6d8;
+  --inf-rule: rgb(197 162 83 / 30%);
+  --inf-wash: rgb(197 162 83 / 11%);
+  --inf-ground: #16181e;
+  --inf-field: #0d0f14;
+  box-sizing: border-box;
+  padding: 1rem;
+  border: 1px solid rgb(236 230 216 / 20%);
+  border-radius: 6px;
+  background: var(--inf-ground);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 50%);
+  color: var(--inf-ink);
+  font-family: Signika, sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  text-shadow: none;
+}
+:where(.influence) :where(*) {
+  box-sizing: border-box;
+}
+:where(.influence) :where(h2, h3, p) {
+  margin: 0;
+  border: none;
+  font-family: inherit;
+  font-weight: 400;
+}
+:where(.influence) :where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  width: auto;
+  height: 2rem;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--inf-rule);
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+:where(.influence) :where(button:hover:not(:disabled)) {
+  background: var(--inf-wash);
+}
+:where(.influence) :where(button:disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+:where(.influence) :where(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--inf-gold);
+  outline-offset: 1px;
+}
+:where(.influence) :where(input, select, textarea) {
+  width: 100%;
+  height: 2rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: 1px solid rgb(236 230 216 / 22%);
+  border-radius: 4px;
+  background: var(--inf-field);
+  box-shadow: none;
+  color: var(--inf-ink);
+  font: inherit;
+}
+:where(.influence) :where(textarea) {
+  height: auto;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.5rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+:where(.influence) :where(input[type='number']) {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+}
+/* Foundry strips the native checkbox and draws its own box and tick in these two layers. */
+:where(.influence) :where(input[type='checkbox'])::before,
+:where(.influence) :where(input[type='checkbox'])::after {
+  content: none;
+}
+:where(.influence) :where(input[type='checkbox']) {
+  appearance: auto;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color-scheme: dark;
+  accent-color: var(--inf-accent);
+}
+:where(.influence) :where(option, optgroup) {
+  background: var(--inf-field);
+  color: var(--inf-ink);
+}
+:where(.influence) :where(input, textarea)::placeholder {
+  color: rgb(236 230 216 / 45%);
+}
+:where(.influence) :where(.icon) {
+  flex: none;
+  width: 2rem;
+  padding: 0;
+  border-color: transparent;
+  opacity: 0.75;
+}
+:where(.influence) :where(.icon:hover:not(:disabled), .icon[aria-pressed='true']) {
+  opacity: 1;
+}

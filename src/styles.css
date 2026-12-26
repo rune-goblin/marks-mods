@@ -10,11 +10,20 @@
 .marks-mods-sell,
 .marks-mods-prismatic,
 .marks-mods-spell-wall,
+.marks-mods-influence-help,
 .marks-mods-wall-tester {
   position: fixed;
   z-index: 100;
   width: max-content;
   height: max-content;
+}
+
+/* The docking window draws the box, so the panel inside it draws none. */
+.marks-mods-influence .influence {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
 }
 
 /* Foundry's settings form: each feature's option sits under its toggle and hides while the feature is off. */

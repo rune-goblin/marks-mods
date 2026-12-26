@@ -11,8 +11,11 @@
   },
   "include": [
     "xp/**/*.ts",
+    "influence/**/*",
     "../src/xp/**/*.ts",
-    "../src/constants.ts"
+    "../src/influence/**/*.ts",
+    "../src/constants.ts",
+    "../src/app.d.ts"
   ],
   "exclude": []
 }

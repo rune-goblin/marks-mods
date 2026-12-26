@@ -1,6 +1,7 @@
 import { MODULE_ID } from './constants';
+import { requiredBy } from './requirements';
 
-export const FEATURES = ['xp', 'barrage', 'counteract', 'glimpse', 'walls', 'sell', 'fog', 'hoverFade'] as const;
+export const FEATURES = ['xp', 'barrage', 'counteract', 'glimpse', 'walls', 'sell', 'fog', 'hoverFade', 'influence'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const AWARD_XP_ON_COMBAT_END = 'awardXpOnCombatEnd';
@@ -73,6 +74,7 @@ const FEATURE_OPTIONS: Partial<Record<Feature, () => void>> = {
 
 /** Call during `init`: each feature registers its hooks then, so the toggles must be readable first. */
 export function registerSettings(): void {
+  Hooks.on('renderSettingsConfig', lockRequiredFeatures);
   for (const feature of FEATURES) {
     game.settings.register(MODULE_ID, featureKey(feature), {
       name: `${MODULE_ID}.settings.features.${feature}.name`,
@@ -89,7 +91,22 @@ export function registerSettings(): void {
 }
 
 export function featureEnabled(feature: Feature): boolean {
-  return game.settings.get(MODULE_ID, featureKey(feature)) !== false;
+  return game.settings.get(MODULE_ID, featureKey(feature)) !== false || requiredBy(feature, game.modules).length > 0;
+}
+
+// Foundry leaves a disabled field out of what it saves, so the GM's own choice returns once nothing requires the feature.
+function lockRequiredFeatures(_app: unknown, html: HTMLElement): void {
+  for (const feature of FEATURES) {
+    const modules = requiredBy(feature, game.modules);
+    const box = html.querySelector<HTMLInputElement>(`input[name="${MODULE_ID}.${featureKey(feature)}"]`);
+    if (!box || !modules.length) continue;
+    box.checked = true;
+    box.disabled = true;
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = game.i18n.format(`${MODULE_ID}.settings.required`, { modules: modules.join(', ') });
+    box.closest('.form-group')?.append(note);
+  }
 }
 
 export function awardXpOnCombatEnd(): boolean {

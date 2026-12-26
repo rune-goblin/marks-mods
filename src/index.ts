@@ -7,6 +7,7 @@ import { registerCounteract } from './counteract';
 import { registerFog } from './fog';
 import { registerGlimpse } from './glimpse';
 import { registerHoverFade } from './hoverFade';
+import { registerInfluence } from './influence';
 import { placePrismaticSphere, placePrismaticWall, registerPrismatic } from './prismatic';
 import { registerSell } from './sell';
 import { drawWallOfStone, openWallTester, placeSpellWall, placeWallOfForce, registerWalls } from './walls';
@@ -30,6 +31,7 @@ const REGISTER: Record<Feature, () => void> = {
   sell: registerSell,
   fog: registerFog,
   hoverFade: registerHoverFade,
+  influence: registerInfluence,
 };
 
 Hooks.once('init', () => {

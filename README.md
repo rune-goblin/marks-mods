@@ -59,6 +59,8 @@ src/                 TypeScript + Svelte source (entry: src/index.ts)
   constants.ts       MODULE_ID (used to build modules/<id>/… asset paths)
   ui/SvelteWindow.ts frameless ApplicationV2 shell that mounts a Svelte component
   ui/components/     Svelte 5 components (runes)
+  ui/dock/           panel that drags, folds and docks to a screen edge
+  influence/         influence encounters: model, scene-flag store, chat checks, GM guide
   styles.css         global styles → dist/marks-mods.css
   app.d.ts           ambient *.svelte declaration
 assets/              module art — one source, one output, served at modules/<id>/assets/…
@@ -73,7 +75,7 @@ scripts/deploy.ts    build + copy a clean self-contained module into Foundry
 scripts/pack.ts      build the packs module.json registers (compendia + any Adventure); run by build
 scripts/build-adventure.ts     derive one Adventure document from the per-type sources (keepId import)
 scripts/normalize-refs.ts      rewrite world UUIDs back to compendium UUIDs after an unpack
-scripts/build-prototype.ts     bundle prototype/xp into a standalone page that previews the XP effect
+scripts/build-prototype.ts     bundle each folder of prototype/ into a standalone page (XP effect, influence encounters)
 ```
 
 ## Develop
@@ -159,6 +161,16 @@ It defers the Svelte language to `@sveltejs/mcp`. Run it on demand —
 claude mcp add -s user svelte -- npx -y @sveltejs/mcp     # all your projects
 claude mcp add -s project svelte -- npx -y @sveltejs/mcp  # or commit for collaborators
 ```
+
+## Features that another module requires
+
+A module that depends on one of these features names it in its manifest:
+
+```json
+"flags": { "marks-mods": { "requires": ["influence"] } }
+```
+
+While that module is active, the feature stays on and its checkbox in the settings is locked, with a line that names the module. The GM's own choice returns when the module is turned off. The feature keys are the `FEATURES` in `src/settings.ts`.
 
 ## UI: Svelte 5 in ApplicationV2
 

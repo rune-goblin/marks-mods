@@ -219,6 +219,7 @@
       "combatEnded": "Combat over: {threat} threat, worth {xp} XP each."
     },
     "settings": {
+      "required": "Required by {modules}.",
       "features": {
         "xp": {
           "name": "Experience point rewards",
@@ -251,6 +252,10 @@
         "hoverFade": {
           "name": "Roof fade speed",
           "hint": "Sets how quickly roofs and overhead tiles fade when the pointer rests on them, in every scene."
+        },
+        "influence": {
+          "name": "Influence encounters",
+          "hint": "The New influence encounter option in a scene's right-click menu, and the panel that runs and edits the encounters on the viewed scene."
         }
       },
       "awardXpOnCombatEnd": {
@@ -474,7 +479,7 @@
         "burst": "Burst",
         "search": "Search spells",
         "openSpell": "Open {name}",
-        "noMatch": "No spell matches \u201c{query}\u201d.",
+        "noMatch": "No spell matches “{query}”.",
         "onScene": "On this scene",
         "noneOnScene": "No spell walls on this scene.",
         "find": "Find on the map",
@@ -799,6 +804,297 @@
         "noDC": "Set the spell's DC first.",
         "noAttack": "The caster has no spell attack modifier to roll."
       }
+    },
+    "influence": {
+      "new": "New influence encounter",
+      "edit": "Edit this encounter",
+      "show": "Show players",
+      "hide": "Hide from players",
+      "showShort": "Show",
+      "hideShort": "Hide",
+      "Points": "Influence",
+      "Raise": "Raise Influence",
+      "Lower": "Lower Influence",
+      "Meter": "Influence {points} of {goal}",
+      "SetPoints": "Set Influence to {points}",
+      "Round": "Round {round} of {rounds}",
+      "NextRound": "Next round",
+      "PreviousRound": "Previous round",
+      "gmView": "Back to GM view",
+      "playerView": "Preview what players see",
+      "perception": "Perception",
+      "will": "Will",
+      "panes": {
+        "checks": "Checks",
+        "results": "Results",
+        "modifiers": "Modifiers"
+      },
+      "threshold": "Influence {points}",
+      "reached": "Reached",
+      "toGo": "{points} to go",
+      "resultsReached": "{reached} of {total} reached",
+      "inForce": "{count} in force",
+      "reveal": "Reveal this entry to players",
+      "conceal": "Hide this entry from players",
+      "post": "Post the check to chat",
+      "groups": {
+        "discovery": "Discovery",
+        "skills": "Influence skills",
+        "resistances": "Resistances",
+        "weaknesses": "Weaknesses"
+      },
+      "prompt": {
+        "discovery": "Roll to Discover",
+        "skills": "Roll to Influence"
+      },
+      "dc": "DC",
+      "dcChange": "{by} DC",
+      "apply": "Apply this modifier to the Influence checks it covers",
+      "shifted": "DC changed by {by} from the modifiers in force",
+      "penalty": "Penalty",
+      "nothing": "Nothing discovered yet.",
+      "reset": "Reset the tracker",
+      "custom": {
+        "dc": "DC of the custom check",
+        "skill": "Skill for the custom check",
+        "choose": "Any skill…",
+        "lores": "The party's lore",
+        "title": "Post a custom check to chat"
+      },
+      "difficulty": {
+        "incrediblyEasy": "Incredibly easy",
+        "veryEasy": "Very easy",
+        "easy": "Easy",
+        "standard": "Standard",
+        "hard": "Hard",
+        "veryHard": "Very hard",
+        "incrediblyHard": "Incredibly hard",
+        "custom": "Custom DC"
+      },
+      "editor": {
+        "creature": "Fill from a creature on this scene",
+        "chooseCreature": "Fill from a creature on this scene…",
+        "name": "Name",
+        "goal": "Goal",
+        "goalExample": "What the party wants from this conversation",
+        "level": "Level",
+        "rounds": "Rounds",
+        "noLimit": "No limit",
+        "skill": "Skill",
+        "lore": "Lore",
+        "loreName": "Lore name",
+        "loreExample": "Heraldry Lore",
+        "difficulty": "Difficulty",
+        "hint": "Hint",
+        "levelFirst": "Set a level to choose DCs by difficulty.",
+        "addCheck": "Add a check",
+        "addSkill": "Add a skill",
+        "removeRow": "Remove this row",
+        "resultsHint": "What the party wins at each Influence total.",
+        "points": "Influence",
+        "result": "Result",
+        "addResult": "Add a result",
+        "addResistance": "Add a resistance",
+        "addWeakness": "Add a weakness",
+        "trigger": "Trigger",
+        "covers": "Applies to",
+        "all": "All skills",
+        "penaltyExample": "What a critical failure costs the party",
+        "save": "Save encounter",
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "unsaved": "Discard your changes?",
+        "discard": "Discard",
+        "keep": "Keep editing",
+        "deletePrompt": "Delete this encounter and its progress?",
+        "issue": {
+          "name": "Give the encounter a name.",
+          "noSkills": "Add at least one Influence skill.",
+          "noThresholds": "Add at least one result.",
+          "dc": "Give every check a DC.",
+          "lore": "Name every lore.",
+          "points": "Give every result an Influence total.",
+          "order": "List results from lowest Influence to highest.",
+          "thresholdText": "Describe every result.",
+          "modifierText": "Describe every resistance and weakness.",
+          "covers": "Choose the skills that each modifier applies to.",
+          "noDiscovery": "Add at least one Discovery check.",
+          "change": "Give every DC change a number."
+        },
+        "incomplete": "This tab has fields to complete",
+        "close": "Close",
+        "picture": "Choose a picture",
+        "title": "Edit influence encounter",
+        "example": "Hint, such as: {example}",
+        "exampleText": "Such as: {example}",
+        "effect": "Effect",
+        "change": "DC change",
+        "otherNote": "The tracker shows this as a reminder. You apply it when it comes up.",
+        "effects": {
+          "resistances": {
+            "note": "An approach, a topic or a kind of person that puts the creature on guard.",
+            "typical": "DC +2, typical",
+            "strong": "DC +5, strong",
+            "custom": "DC + another number",
+            "other": "Another effect, no DC change",
+            "example": "Threats offend them.",
+            "otherExample": "Flattery insults them and costs the party 1 Influence."
+          },
+          "weaknesses": {
+            "note": "A hobby, a desire, an insecurity or a secret that the party can use.",
+            "typical": "DC –2, typical",
+            "strong": "DC –5, strong",
+            "custom": "DC – another number",
+            "other": "Another effect, no DC change",
+            "example": "A gift of music moves them.",
+            "otherExample": "Praise for their late spouse wins 1 Influence at once."
+          }
+        },
+        "turns": "Rounds: {rounds}. A party of four gets {turns} turns to Influence or Discover, and most successes earn 1 Influence."
+      },
+      "guide": {
+        "flavor": "For the GM",
+        "skills": {
+          "criticalSuccess": "{actor} critically succeeds to Influence {name} and gains 2 Influence.",
+          "success": "{actor} succeeds to Influence {name} and gains 1 Influence.",
+          "failure": "{actor} fails to Influence {name}. Influence stays where it is.",
+          "criticalFailure": "{actor} critically fails to Influence {name} and loses 1 Influence."
+        },
+        "discovery": {
+          "criticalSuccess": "{actor} critically succeeds to Discover. They choose two things to learn about {name}, and may choose the same kind twice: the Influence skill with the lowest DC they don't know yet, a personal bias, a resistance or a weakness. Reveal in the tracker what you listed there.",
+          "success": "{actor} succeeds to Discover. They choose one thing to learn about {name}: the Influence skill with the lowest DC they don't know yet, a personal bias, a resistance or a weakness. Reveal it in the tracker if you listed it there.",
+          "failure": "{actor} fails to Discover and learns nothing about {name}.",
+          "criticalFailure": "{actor} critically fails to Discover. They choose what to learn about {name} as on a success, but what you tell them is false. Reveal nothing in the tracker."
+        },
+        "nextSkills": "If they choose a skill, they learn {skills}.",
+        "then": ", then ",
+        "reroll": "The reroll replaces the earlier result.",
+        "total": "Influence goes from {from} to {to}.",
+        "threshold": "Influence {points} reached: {text}",
+        "penalty": "Penalty: {penalty}"
+      },
+      "help": {
+        "open": "How Influence works",
+        "title": "Influence",
+        "shown": "The Influence rules are open for every player.",
+        "turn": "Each round, every character takes one turn and chooses Discover or Influence.",
+        "criticalSuccess": "Critical success",
+        "success": "Success",
+        "failure": "Failure",
+        "criticalFailure": "Critical failure",
+        "discover": {
+          "name": "Discover",
+          "roll": "Read the creature. Roll a secret Perception check or a skill the GM names to learn the easiest skill you don't know yet, a personal bias, a resistance or a weakness.",
+          "criticalSuccess": "Learn two. You may pick the same kind twice.",
+          "success": "Learn one.",
+          "failure": "Learn nothing.",
+          "criticalFailure": "Pick one, but what you learn is false."
+        },
+        "influence": {
+          "name": "Influence",
+          "roll": "Make your case. Roll a skill that moves the creature against its DC. Another skill can work if you explain how, and the GM sets its DC.",
+          "criticalSuccess": "Gain 2 Influence.",
+          "success": "Gain 1 Influence.",
+          "failure": "Nothing changes.",
+          "criticalFailure": "Lose 1 Influence, and the GM may add a setback."
+        },
+        "modifiers": {
+          "name": "Resistances and weaknesses",
+          "text": "Some approaches put the creature on guard: they raise the DC or cost Influence. Others strike a chord: they lower the DC or win Influence outright. Discover them before you rely on them."
+        },
+        "goal": {
+          "name": "The goal",
+          "text": "Influence fills the track. Each diamond is a threshold, and reaching one wins something from the creature. The encounter lasts only a few rounds, so make each turn count."
+        },
+        "show": "Show players"
+      },
+      "resetTitle": "Reset the tracker?",
+      "resetPrompt": "Reset {name}? Influence, the round and every revealed entry return to the start, and players stop seeing it.",
+      "encounters": "Encounters on this scene",
+      "wizard": {
+        "step": "Step {number}: {name}",
+        "back": "Back",
+        "next": "Next",
+        "create": "Create encounter",
+        "creature": {
+          "title": "The creature",
+          "text": "Choose the creature the party must win over. Its level sets the DCs. Each character takes one turn a round, to Influence or to Discover."
+        },
+        "skills": {
+          "title": "Influence skills",
+          "text": "Influence is the action that wins {name} over. On their turn, a character makes their case and rolls one of the skills you list here against its DC.",
+          "criticalSuccess": "Gain 2 Influence",
+          "success": "Gain 1 Influence",
+          "failure": "No change",
+          "criticalFailure": "Lose 1 Influence",
+          "task": "Add each skill that could sway {name}. Include Diplomacy, but give a lower DC to a skill that suits {name}'s interests, so the party gains by discovering it. In the hint, describe the approach that works."
+        },
+        "discovery": {
+          "title": "Discovery checks",
+          "text": "Discover is the action that reveals what sways {name}. On their turn, a character watches or studies {name} and rolls one of the checks you list here in secret. They choose what to learn: the easiest Influence skill they don't know yet, a personal bias, a resistance or a weakness.",
+          "criticalSuccess": "Learn two things",
+          "success": "Learn one thing",
+          "failure": "Learn nothing",
+          "criticalFailure": "Learn something false",
+          "task": "Keep Perception, and add each skill that could teach the party about {name}. In the hint, describe what the character studies."
+        },
+        "results": {
+          "title": "Results",
+          "text": "Influence adds up over the encounter. Set the totals that matter and describe what the party wins from {name} at each. The totals start at 4, 6 and 8, as in GM Core's example. Change them, or add and remove results, to suit your scene."
+        },
+        "modifiers": {
+          "title": "Resistances and weaknesses",
+          "text": "These change how well an approach works on {name}. When one comes up in play, tick it in the tracker and its DC change applies. Most creatures have at least one weakness. You can leave this step empty and add them later."
+        }
+      },
+      "hints": {
+        "skills": {
+          "acrobatics": "join the tumblers and win a laugh",
+          "arcana": "explain the ward on their signet ring",
+          "athletics": "beat their champion at arm wrestling",
+          "crafting": "offer to mend the family clock",
+          "deception": "pose as an old friend of the family",
+          "diplomacy": "thank them for sheltering the refugees",
+          "intimidation": "mention the debts they have hidden",
+          "medicine": "ease the pain in their bad knee",
+          "nature": "calm their nervous horse",
+          "occultism": "interpret the dream that troubles them",
+          "perception": "notice their untouched plate and ask after them",
+          "performance": "play the song from their wedding",
+          "religion": "pray with them for their late spouse",
+          "society": "greet them by their proper title",
+          "stealth": "slip them a private note unseen",
+          "survival": "swap stories of the northern trail",
+          "thievery": "return the brooch a pickpocket took",
+          "lore": "praise the vintage from their own vineyard"
+        },
+        "discovery": {
+          "acrobatics": "dance close enough to overhear them",
+          "arcana": "identify the charm they keep touching",
+          "athletics": "join their hunt and see how they compete",
+          "crafting": "judge who made their jewelry",
+          "deception": "tell a false rumor and watch them react",
+          "diplomacy": "chat with their servants",
+          "intimidation": "press a nervous guard for gossip",
+          "medicine": "spot the tremor in their hand",
+          "nature": "see how their hounds behave around them",
+          "occultism": "read the omens they take care to avoid",
+          "perception": "watch who they avoid across the room",
+          "performance": "play different songs and watch their face",
+          "religion": "recognize the prayer beads at their belt",
+          "society": "recall the scandal in their family",
+          "stealth": "listen from behind the curtain",
+          "survival": "read the mud on their boots",
+          "thievery": "glimpse the letter in their pocket",
+          "lore": "recognize the crest on their ring"
+        }
+      },
+      "previewShown": "This is what players see.",
+      "previewHidden": "Players will see this when you press Show."
+    },
+    "dock": {
+      "grip": "Double-click to expand or contract.",
+      "tab": "Click to slide out. Drag to undock."
     }
   }
 }
