@@ -255,7 +255,7 @@
         },
         "influence": {
           "name": "Influence encounters",
-          "hint": "The New influence encounter option in a scene's right-click menu, and the panel that runs and edits the encounters on the viewed scene."
+          "hint": "The Create influence encounter option in a scene's right-click menu, and the panel that runs and edits the encounters on the viewed scene."
         }
       },
       "awardXpOnCombatEnd": {
@@ -806,7 +806,14 @@
       }
     },
     "influence": {
-      "new": "New influence encounter",
+      "create": "Create influence encounter",
+      "add": "Add influence encounter",
+      "switch": "Switch encounter",
+      "hidden": "Hidden",
+      "link": "Link rounds with the other encounters",
+      "unlink": "Unlink rounds from the other encounters",
+      "linked": "Rounds linked",
+      "unlinked": "Rounds unlinked",
       "edit": "Edit this encounter",
       "show": "Show players",
       "hide": "Hide from players",
@@ -1010,6 +1017,7 @@
       },
       "resetTitle": "Reset the tracker?",
       "resetPrompt": "Reset {name}? Influence, the round and every revealed entry return to the start, and players stop seeing it.",
+      "resetLinkedPrompt": "Reset {name}? Influence and every revealed entry return to the start, and players stop seeing it. The round returns to 1 for every linked encounter.",
       "encounters": "Encounters on this scene",
       "wizard": {
         "step": "Step {number}: {name}",

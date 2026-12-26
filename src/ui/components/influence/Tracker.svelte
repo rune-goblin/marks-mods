@@ -13,6 +13,7 @@
     type InfluenceState,
     type InfluenceView,
     type Pane,
+    type PlayedEncounter,
     type SkillChoice,
   } from '@/influence/model';
   import CheckEntry from './CheckEntry.svelte';
@@ -22,11 +23,15 @@
   import ModifierEntry from './ModifierEntry.svelte';
   import Portrait from './Portrait.svelte';
   import StatBlock from './StatBlock.svelte';
+  import Switcher from './Switcher.svelte';
 
   interface GmControls {
     encounter: InfluenceEncounter;
     lores?: SkillChoice[];
     onChange: (edit: (state: InfluenceState) => Partial<InfluenceState>) => void;
+    onRound: (by: number) => void;
+    /** Set while the scene has another encounter to link with. */
+    onLink?: () => void;
     onReset: () => void;
     onPost: (group: CheckGroup, check: InfluenceCheck) => void;
     onEdit: () => void;
@@ -48,6 +53,7 @@
     skills,
     gm,
     view: stored,
+    others,
     folded = false,
     onHelp,
   }: {
@@ -56,6 +62,8 @@
     /** Only a GM's client passes this; a player's passes the stored view. */
     gm?: GmControls;
     view?: InfluenceView;
+    /** Set while the scene has more than one encounter to switch between. */
+    others?: { current: string; encounters: PlayedEncounter[]; onChoose: (id: string) => void; onAdd?: () => void };
     /** Only the header shows. */
     folded?: boolean;
     onHelp?: () => void;
@@ -76,7 +84,11 @@
         <Portrait img={view.img} name={view.name} />
         <div class="title">
           <div class="name">
-            <h2 title={view.name}>{view.name}</h2>
+            {#if others}
+              <Switcher {...others} gm={!!gm} />
+            {:else}
+              <h2 title={view.name}>{view.name}</h2>
+            {/if}
             <div class="tools">
               {#if onHelp}
                 <button type="button" class="icon" aria-label={t('help.open')} title={t('help.open')} onclick={onHelp}>
@@ -127,7 +139,9 @@
               rounds={view.rounds}
               onPoints={(by) => gm.onChange((s) => ({ points: adjust(s.points, by, 0) }))}
               onSet={(points) => gm.onChange(() => ({ points }))}
-              onRound={(by) => gm.onChange((s) => ({ round: adjust(s.round, by, 1) }))}
+              onRound={gm.onRound}
+              linked={tracker.linked}
+              onLink={gm.onLink}
             />
             <StatBlock
               bind:pane

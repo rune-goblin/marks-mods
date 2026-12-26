@@ -53,6 +53,8 @@ export interface InfluenceState {
   shown: boolean;
   points: number;
   round: number;
+  /** Linked encounters on a scene share one round. */
+  linked: boolean;
   revealed: string[];
   active: string[];
 }
@@ -87,7 +89,7 @@ export interface CreatureSummary {
   will: number;
 }
 
-export const initialState = (): InfluenceState => ({ shown: false, points: 0, round: 1, revealed: [], active: [] });
+export const initialState = (): InfluenceState => ({ shown: false, points: 0, round: 1, linked: true, revealed: [], active: [] });
 
 export const DIFFICULTIES = {
   incrediblyEasy: -10,
@@ -221,6 +223,43 @@ export function reconcile(state: InfluenceState, encounter: InfluenceEncounter):
     revealed: state.revealed.filter((id) => all.includes(id)),
     active: state.active.filter((id) => modifiers.includes(id)),
   };
+}
+
+const isOther = (id: string) => (played: PlayedEncounter) => played.encounter.id !== id;
+const linkedRound = (all: readonly PlayedEncounter[], id: string): number | undefined =>
+  all.filter(isOther(id)).find(({ state }) => state.linked)?.state.round;
+const withState = (all: readonly PlayedEncounter[], id: string, edit: (state: InfluenceState) => Partial<InfluenceState>): PlayedEncounter[] =>
+  all.map((played) => (isOther(id)(played) ? played : { ...played, state: { ...played.state, ...edit(played.state) } }));
+
+/** Sets one encounter's round, and every linked one's with it when it is linked. */
+function withRound(all: readonly PlayedEncounter[], id: string, next: (round: number) => number): PlayedEncounter[] {
+  const target = all.find((played) => played.encounter.id === id);
+  if (!target) return [...all];
+  const round = next(target.state.round);
+  return all.map((played) =>
+    played === target || (target.state.linked && played.state.linked) ? { ...played, state: { ...played.state, round } } : played,
+  );
+}
+
+export const stepRound = (all: readonly PlayedEncounter[], id: string, by: number): PlayedEncounter[] =>
+  withRound(all, id, (round) => adjust(round, by, 1));
+
+/** An encounter that links takes the round the others are on; one that unlinks keeps its own. */
+export const toggleLink = (all: readonly PlayedEncounter[], id: string): PlayedEncounter[] =>
+  withState(all, id, ({ linked, round }) => ({ linked: !linked, round: linked ? round : (linkedRound(all, id) ?? round) }));
+
+export const resetProgress = (all: readonly PlayedEncounter[], id: string): PlayedEncounter[] =>
+  withState(withRound(all, id, () => 1), id, ({ linked }) => ({ ...initialState(), linked }));
+
+export const sharesRound = (all: readonly PlayedEncounter[], id: string): boolean =>
+  all.some(({ encounter, state }) => encounter.id === id && state.linked) && linkedRound(all, id) !== undefined;
+
+export function withEncounter(all: readonly PlayedEncounter[], encounter: InfluenceEncounter): PlayedEncounter[] {
+  if (all.every(isOther(encounter.id))) {
+    const state = initialState();
+    return [...all, { encounter, state: { ...state, round: linkedRound(all, encounter.id) ?? state.round } }];
+  }
+  return all.map((played) => (isOther(encounter.id)(played) ? played : { encounter, state: reconcile(played.state, encounter) }));
 }
 
 export type IssueKey =

@@ -14,13 +14,13 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 3.5rem;
-    height: 3.5rem;
+    width: var(--portrait, 3.5rem);
+    height: var(--portrait, 3.5rem);
     border: 1px solid var(--inf-gold);
     border-radius: 50%;
     background: var(--inf-field);
     color: var(--inf-gold);
-    font-size: 1.5rem;
+    font-size: calc(var(--portrait, 3.5rem) * 0.43);
     object-fit: cover;
     object-position: top;
   }

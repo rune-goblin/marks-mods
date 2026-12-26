@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkLabel, initialState, newEncounter, playerView, reconcile, type CheckGroup, type InfluenceEncounter, type InfluenceCheck } from '@/influence/model';
+  import { checkLabel, initialState, newEncounter, playerView, resetProgress, stepRound, toggleLink, withEncounter, type CheckGroup, type InfluenceEncounter, type InfluenceCheck } from '@/influence/model';
   import { t } from '@/influence/i18n';
   import Tracker from '@/ui/components/influence/Tracker.svelte';
   import SceneMap from './SceneMap.svelte';
@@ -30,6 +30,21 @@
   const isNew = $derived(!!editing && editing !== 'current');
   const open = $derived(editing && editing !== 'current' ? editing : current);
 
+  const others = $derived(
+    current && visible.length > 1
+      ? { current: current.encounter.id, encounters: visible, onChoose: (id: string) => (chosen[sceneId] = id), onAdd: seat === 'gm' ? add : undefined }
+      : undefined,
+  );
+
+  function add() {
+    editing = { encounter: newEncounter(newId), state: initialState() };
+  }
+
+  function change(edit: (all: PlayedEncounter[]) => PlayedEncounter[]) {
+    scene.encounters = edit(scene.encounters);
+    persist();
+  }
+
   function persist() {
     try {
       localStorage.setItem(KEY, JSON.stringify(scenes));
@@ -39,11 +54,7 @@
   }
 
   function save(encounter: InfluenceEncounter) {
-    const played = scene.encounters.find((p) => p.encounter.id === encounter.id);
-    if (played) {
-      played.encounter = encounter;
-      played.state = reconcile(played.state, encounter);
-    } else scene.encounters.push({ encounter, state: initialState() });
+    scene.encounters = withEncounter(scene.encounters, encounter);
     chosen[sceneId] = encounter.id;
     editing = null;
     persist();
@@ -87,24 +98,12 @@
 
   <div class="table">
     <div class="left">
-      {#if seat === 'gm' || visible.length > 1}
+      {#if seat === 'gm'}
         <div class="encounters">
-          {#each visible as { encounter } (encounter.id)}
-            <button
-              type="button"
-              aria-pressed={encounter === open?.encounter}
-              disabled={!!editing}
-              onclick={() => (chosen[sceneId] = encounter.id)}
-            >
-              {encounter.name}
-            </button>
-          {/each}
-          {#if seat === 'gm'}
-            <button type="button" class="new" disabled={!!editing} onclick={() => (editing = { encounter: newEncounter(newId), state: initialState() })}>
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-              {t('new')}
-            </button>
-          {/if}
+          <button type="button" disabled={!!editing} onclick={add}>
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            {t(scene.encounters.length ? 'add' : 'create')}
+          </button>
         </div>
       {/if}
       {#if open}
@@ -113,16 +112,16 @@
             <Tracker
               tracker={open.state}
               skills={SKILLS}
+              {others}
               gm={{
                 encounter: open.encounter,
                 onChange: (edit) => {
                   Object.assign(open.state, edit(open.state));
                   persist();
                 },
-                onReset: () => {
-                  open.state = initialState();
-                  persist();
-                },
+                onRound: (by) => change((all) => stepRound(all, open.encounter.id, by)),
+                onLink: scene.encounters.length > 1 ? () => change((all) => toggleLink(all, open.encounter.id)) : undefined,
+                onReset: () => change((all) => resetProgress(all, open.encounter.id)),
                 onPost: post,
                 onEdit: () => (editing = 'current'),
                 editing: editing
@@ -138,7 +137,7 @@
               }}
             />
           {:else}
-            <Tracker tracker={open.state} skills={SKILLS} view={playerView(open.encounter, open.state)} />
+            <Tracker tracker={open.state} skills={SKILLS} {others} view={playerView(open.encounter, open.state)} />
           {/if}
         {/key}
       {/if}

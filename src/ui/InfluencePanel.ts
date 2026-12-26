@@ -7,7 +7,19 @@ import { DEFAULT_DOCK } from './dock/model';
 
 const DOCK = 'influencePanelDock';
 
-class InfluencePanel extends DockingPanel<{ scene: Scene; draft?: InfluenceEncounter; onDraftClosed: () => void }> {
+// A new panel replaces the old one for each draft and scene, so the choice of encounter outlives them.
+const choices = new Map<string, string>();
+
+interface PanelProps extends Record<string, unknown> {
+  scene: Scene;
+  draft?: InfluenceEncounter;
+  choice?: string;
+  onChoose: (id: string) => void;
+  onAdd: () => void;
+  onDraftClosed: () => void;
+}
+
+class InfluencePanel extends DockingPanel<PanelProps> {
   static override DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-influence`,
     classes: [MODULE_ID, `${MODULE_ID}-influence`],
@@ -31,6 +43,9 @@ class InfluencePanel extends DockingPanel<{ scene: Scene; draft?: InfluenceEncou
     return {
       scene: this.scene,
       draft: this.draft,
+      choice: choices.get(this.scene.id),
+      onChoose: (id: string) => void choices.set(this.scene.id, id),
+      onAdd: () => void openNewEncounter(this.scene),
       onDraftClosed: () => {
         this.draft = undefined;
         void sync();

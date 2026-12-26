@@ -96,7 +96,7 @@ export const scenes = (): MockScene[] => [
     map: 'hall',
     creatures: [CREATURES.duchess!, CREATURES.steward!],
     encounters: [
-      { encounter: duchess, state: { shown: true, points: 3, round: 2, revealed: ['d3', 'd11'], active: ['d11'] } },
+      { encounter: duchess, state: { shown: true, points: 3, round: 2, linked: true, revealed: ['d3', 'd11'], active: ['d11'] } },
       { encounter: steward, state: initialState() },
     ],
   },

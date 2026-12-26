@@ -5,7 +5,6 @@ import {
   crossedThresholds,
   DEGREES,
   gainedBefore,
-  initialState,
   inlineCheck,
   nextSkills,
   rolledCheck,
@@ -16,10 +15,11 @@ import {
   type Degree,
   type InfluenceEncounter,
   type InfluenceCheck,
+  sharesRound,
   type PlayedEncounter,
   type SkillChoice,
 } from './model';
-import { readEncounters, writeState } from './store';
+import { readEncounters, writeReset, writeState } from './store';
 
 const byLabel = (a: SkillChoice, b: SkillChoice) => a.label.localeCompare(b.label);
 
@@ -74,9 +74,9 @@ export async function postCheck({ id, name }: InfluenceEncounter, group: CheckGr
 export async function resetEncounter(scene: Scene, { id, name }: InfluenceEncounter): Promise<void> {
   const reset = await foundry.applications.api.DialogV2.confirm({
     window: { title: t('resetTitle') },
-    content: `<p>${foundry.utils.escapeHTML(t('resetPrompt', { name }))}</p>`,
+    content: `<p>${foundry.utils.escapeHTML(t(sharesRound(readEncounters(scene), id) ? 'resetLinkedPrompt' : 'resetPrompt', { name }))}</p>`,
   });
-  if (reset) await writeState(scene, id, initialState);
+  if (reset) await writeReset(scene, id);
 }
 
 function findEncounter(id: string): (PlayedEncounter & { scene: Scene }) | undefined {

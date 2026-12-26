@@ -26,7 +26,7 @@ test('a GM builds an influence encounter on a scene, runs it and edits it in pla
     await expect(panel(gmPage)).toHaveCount(0);
 
     await gmPage.locator(`#scene-navigation [data-scene-id="${sceneId}"]`).first().click({ button: 'right' });
-    await gmPage.locator('#context-menu').getByText('New influence encounter').click();
+    await gmPage.locator('#context-menu').getByText('Create influence encounter').click();
     await panel(gmPage).getByLabel('Fill from a creature').selectOption({ label: '__e2e_Abbot' });
     await expect(panel(gmPage).getByLabel('Will')).toHaveValue('14');
     await panel(gmPage).getByLabel('Name', { exact: true }).fill('');
@@ -207,7 +207,7 @@ test('the Scenes sidebar opens a new encounter on a scene out of view, and Cance
   });
   try {
     await gmPage.locator(`#scenes [data-entry-id="${sceneId}"]`).click({ button: 'right' });
-    await gmPage.locator('#context-menu').getByText('New influence encounter').click();
+    await gmPage.locator('#context-menu').getByText('Create influence encounter').click();
     await expect(panel(gmPage).getByLabel('Name', { exact: true })).toBeVisible();
     expect(await gmPage.evaluate(() => canvas.scene.id)).toBe(sceneId);
     await button(gmPage, 'Cancel').click();
@@ -253,5 +253,88 @@ test('an open editor keeps a docked panel from sliding away', async ({ gmPage })
       await game.scenes.getName('__e2e_Influence_dock')?.delete();
       await game.settings.set('marks-mods', 'influencePanelDock', prior);
     }, prior);
+  }
+});
+
+test('encounters on one scene switch from the name and share a round while linked', async ({ gmPage, playerPage }) => {
+  const { sceneId, prior } = await gmPage.evaluate(async () => {
+    const prior = game.scenes.active?.id ?? null;
+    const scene = await Scene.create({ name: '__e2e_Influence_many', width: 1000, height: 1000, navigation: true });
+    const thresholds = [{ id: 'r', points: 4, text: 'Result' }];
+    const encounters = ['Duchess', 'Corvin'].map((name) => ({ encounter: { id: name, name, rounds: 3, thresholds }, state: { shown: true } }));
+    await scene.setFlag('marks-mods', 'influence', { encounters: [encounters[0]] });
+    await scene.activate();
+    (window as any).__second = encounters[1];
+    return { sceneId: scene.id, prior };
+  });
+  const rounds = () =>
+    gmPage.evaluate((id) => (game.scenes.get(id).flags['marks-mods'] as any).influence.encounters.map((e: any) => e.state.round), sceneId);
+  const heading = (page: Page, name: string) => panel(page).getByRole('heading', { name });
+  const pick = async (page: Page, from: string, to: RegExp) => {
+    await heading(page, from).getByRole('button').click();
+    await button(page, to).click();
+  };
+  try {
+    await expect(heading(gmPage, 'Duchess')).toBeVisible();
+    await expect(heading(gmPage, 'Duchess').getByRole('button')).toHaveCount(0);
+    await expect(button(gmPage, /link rounds/i)).toHaveCount(0);
+
+    await gmPage.evaluate(async (id) => {
+      const scene = game.scenes.get(id);
+      const { encounters } = scene.getFlag('marks-mods', 'influence') as any;
+      await scene.setFlag('marks-mods', 'influence', { encounters: [...encounters, (window as any).__second] });
+    }, sceneId);
+    await expect(button(gmPage, 'Unlink rounds')).toBeVisible();
+    await button(gmPage, 'Next round').click();
+    await expect.poll(rounds).toEqual([2, 2]);
+
+    await heading(gmPage, 'Duchess').getByRole('button').click();
+    await expect(button(gmPage, /Corvin/)).toBeInViewport({ ratio: 1 });
+    const [name, list] = await Promise.all([heading(gmPage, 'Duchess').boundingBox(), panel(gmPage).locator('[popover]').boundingBox()]);
+    expect(Math.abs(list!.x - name!.x)).toBeLessThan(12);
+    expect(list!.y).toBeGreaterThan(name!.y);
+    await gmPage.screenshot({ path: 'test/e2e-results/influence-switch.png' });
+    await button(gmPage, /Corvin/).click();
+    await expect(heading(gmPage, 'Corvin')).toBeVisible();
+    await expect(heading(playerPage, 'Duchess')).toBeVisible();
+
+    await button(gmPage, 'Unlink rounds').click();
+    await button(gmPage, 'Next round').click();
+    await expect.poll(rounds).toEqual([2, 3]);
+    await gmPage.screenshot({ path: 'test/e2e-results/influence-unlinked.png' });
+    await button(gmPage, 'Link rounds').click();
+    await expect.poll(rounds).toEqual([2, 2]);
+
+    await button(gmPage, 'Reset the tracker').click();
+    const prompt = gmPage.locator('dialog.application, .dialog');
+    await expect(prompt).toContainText('The round returns to 1 for every linked encounter.');
+    await prompt.getByRole('button', { name: 'Yes' }).click();
+    await expect.poll(rounds).toEqual([1, 1]);
+    await button(gmPage, 'Show').first().click();
+
+    await pick(playerPage, 'Duchess', /Corvin/);
+    await expect(heading(playerPage, 'Corvin')).toBeVisible();
+    await heading(playerPage, 'Corvin').getByRole('button').click();
+    await expect(button(playerPage, 'Add influence encounter')).toHaveCount(0);
+    await playerPage.screenshot({ path: 'test/e2e-results/influence-switch-player.png' });
+    await playerPage.keyboard.press('Escape');
+
+    await gmPage.locator(`#scene-navigation [data-scene-id="${sceneId}"]`).first().click({ button: 'right' });
+    await expect(gmPage.locator('#context-menu').getByText('Create influence encounter')).toHaveCount(0);
+    await gmPage.locator('#context-menu').getByText('Add influence encounter').click();
+    await button(gmPage, 'Cancel').click();
+    await expect(heading(gmPage, 'Corvin')).toBeVisible();
+    await pick(gmPage, 'Corvin', 'Add influence encounter');
+    await expect(panel(gmPage).getByLabel('Name', { exact: true })).toBeVisible();
+    await button(gmPage, 'Cancel').click();
+    await expect(heading(gmPage, 'Corvin')).toBeVisible();
+  } finally {
+    await gmPage.evaluate(
+      async ({ sceneId, prior }) => {
+        if (prior) await game.scenes.get(prior)?.activate();
+        await game.scenes.get(sceneId)?.delete();
+      },
+      { sceneId, prior },
+    );
   }
 });

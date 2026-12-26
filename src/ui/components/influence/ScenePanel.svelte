@@ -3,16 +3,27 @@
   import { t } from '@/influence/i18n';
   import { initialState, playerView, type InfluenceEncounter } from '@/influence/model';
   import { partyLores, pickImage, postCheck, resetEncounter, sceneCreatures, standardSkills, withoutLevel } from '@/influence/runtime';
-  import { changesEncounters, deleteEncounter, readEncounters, saveEncounter, writeState } from '@/influence/store';
+  import { changesEncounters, deleteEncounter, readEncounters, saveEncounter, writeLink, writeRound, writeState } from '@/influence/store';
   import { openInfluenceHelp } from '@/ui/InfluenceHelpApp';
   import Tracker from './Tracker.svelte';
 
   let {
     scene,
     draft,
+    choice,
     folded,
+    onChoose,
+    onAdd,
     onDraftClosed,
-  }: { scene: Scene; draft?: InfluenceEncounter; folded: boolean; onDraftClosed: () => void } = $props();
+  }: {
+    scene: Scene;
+    draft?: InfluenceEncounter;
+    choice?: string;
+    folded: boolean;
+    onChoose: (id: string) => void;
+    onAdd: () => void;
+    onDraftClosed: () => void;
+  } = $props();
 
   const { isGM } = game.user;
   const skills = standardSkills();
@@ -22,12 +33,17 @@
   // A new encounter joins the scene only once it is saved.
   let unsaved = $state.raw(untrack(() => draft));
   let editing = $state(untrack(() => !!draft));
-  let chosen = $state('');
+  let chosen = $state(untrack(() => choice));
 
   const visible = $derived(all.filter((played) => isGM || played.state.shown));
   const current = $derived(
     unsaved ? { encounter: unsaved, state: initialState() } : (visible.find((played) => played.encounter.id === chosen) ?? visible[0]),
   );
+
+  function choose(id: string) {
+    chosen = id;
+    onChoose(id);
+  }
 
   function stopEditing() {
     editing = false;
@@ -38,7 +54,7 @@
 
   async function save(encounter: InfluenceEncounter) {
     await saveEncounter(scene, encounter);
-    chosen = encounter.id;
+    choose(encounter.id);
     stopEditing();
   }
 
@@ -57,25 +73,21 @@
 
 {#if current}
   {@const { encounter, state } = current}
-  {#if visible.length > 1 && !editing && !folded}
-    <nav class="influence" aria-label={t('encounters')}>
-      {#each visible as { encounter: { id, name } } (id)}
-        <button type="button" aria-pressed={id === encounter.id} onclick={() => (chosen = id)}>{name}</button>
-      {/each}
-    </nav>
-  {/if}
   {#key encounter.id}
     <Tracker
       tracker={state}
       {skills}
       {folded}
       onHelp={openInfluenceHelp}
+      others={visible.length > 1 ? { current: encounter.id, encounters: visible, onChoose: choose, onAdd: isGM ? onAdd : undefined } : undefined}
       view={playerView(encounter, state)}
       gm={isGM
         ? {
             encounter,
             lores,
             onChange: (edit) => void writeState(scene, encounter.id, edit),
+            onRound: (by) => void writeRound(scene, encounter.id, by),
+            onLink: all.length > 1 ? () => void writeLink(scene, encounter.id) : undefined,
             onReset: () => void resetEncounter(scene, encounter),
             onPost: (group, check) => void postCheck(encounter, group, check),
             onEdit: () => (editing = true),
@@ -96,20 +108,3 @@
     />
   {/key}
 {/if}
-
-<style>
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    /* Wraps to the tracker's width and never widens the panel. */
-    width: 0;
-    min-width: 100%;
-    margin-bottom: 0.75rem;
-
-    button[aria-pressed='true'] {
-      border-color: var(--inf-gold);
-      color: var(--inf-gold);
-    }
-  }
-</style>

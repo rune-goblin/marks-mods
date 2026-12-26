@@ -19,6 +19,11 @@ import {
   withGained,
   playerView,
   reconcile,
+  resetProgress,
+  sharesRound,
+  stepRound,
+  toggleLink,
+  withEncounter,
   relevelDC,
   rolledCheck,
   shiftedChecks,
@@ -40,7 +45,7 @@ function encounter(): InfluenceEncounter {
   };
 }
 
-const state = (edit = {}) => ({ shown: true, points: 0, round: 1, revealed: [], active: [], ...edit });
+const state = (edit = {}) => ({ shown: true, points: 0, round: 1, linked: true, revealed: [], active: [], ...edit });
 
 describe('level-based DCs', () => {
   it.each([
@@ -250,5 +255,43 @@ describe('meter groups', () => {
     ['keeps one mark without thresholds', [], 0, [[1]]],
   ])('%s', (_name, thresholds, points, groups) => {
     expect(meterGroups(thresholds, points)).toEqual(groups);
+  });
+});
+
+describe('several encounters on a scene', () => {
+  const played = (id: string, edit = {}) => ({ encounter: { ...encounter(), id }, state: state(edit) });
+  const rounds = (all: { state: { round: number } }[]) => all.map(({ state }) => state.round);
+  const scene = () => [played('abbot', { round: 2 }), played('prior', { round: 2, shown: false }), played('later', { linked: false })];
+
+  it('moves linked rounds together, hidden or shown, and an unlinked one alone', () => {
+    expect(rounds(stepRound(scene(), 'abbot', 1))).toEqual([3, 3, 1]);
+    expect(rounds(stepRound(scene(), 'later', 1))).toEqual([2, 2, 2]);
+    expect(rounds(stepRound(scene(), 'later', -1))).toEqual([2, 2, 1]);
+  });
+
+  it('takes the shared round on linking and keeps it on unlinking', () => {
+    const linked = toggleLink(scene(), 'later');
+    expect(rounds(linked)).toEqual([2, 2, 2]);
+    expect(rounds(stepRound(toggleLink(linked, 'later'), 'abbot', 1))).toEqual([3, 3, 2]);
+  });
+
+  it('starts a new encounter linked, on the shared round', () => {
+    expect(withEncounter(scene(), { ...encounter(), id: 'guest' }).at(-1)?.state).toMatchObject({ linked: true, round: 2, points: 0 });
+    expect(withEncounter([], encounter())[0]?.state.round).toBe(1);
+  });
+
+  it('returns the round to 1 on a reset, for every linked encounter', () => {
+    const all = [played('abbot', { round: 3, points: 3 }), played('prior', { round: 3, points: 2 }), played('later', { round: 2, linked: false })];
+    const reset = resetProgress(all, 'abbot');
+    expect(rounds(reset)).toEqual([1, 1, 2]);
+    expect(reset.map(({ state }) => state.points)).toEqual([0, 2, 0]);
+    expect(rounds(resetProgress(all, 'later'))).toEqual([3, 3, 1]);
+    expect(resetProgress(all, 'later')[2]?.state.linked).toBe(false);
+  });
+
+  it('knows when a reset moves other encounters', () => {
+    expect(sharesRound(scene(), 'abbot')).toBe(true);
+    expect(sharesRound(scene(), 'later')).toBe(false);
+    expect(sharesRound([played('abbot')], 'abbot')).toBe(false);
   });
 });

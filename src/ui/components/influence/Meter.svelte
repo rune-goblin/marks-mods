@@ -11,6 +11,8 @@
     onPoints,
     onSet,
     onRound,
+    linked = false,
+    onLink,
   }: {
     points: number;
     round: number;
@@ -19,6 +21,8 @@
     onPoints?: (by: number) => void;
     onSet?: (points: number) => void;
     onRound?: (by: number) => void;
+    linked?: boolean;
+    onLink?: () => void;
   } = $props();
 
   const length = $derived(meterLength(thresholds, points));
@@ -115,6 +119,11 @@
 {#if rounds}
   <div class={['row', { 'late': overTime }]}>
     <span>{t('Round', { round, rounds })}</span>
+    {#if onLink}
+      <button type="button" class={['icon', { linked }]} aria-label={t(linked ? 'unlink' : 'link')} title={t(linked ? 'unlink' : 'link')} onclick={onLink}>
+        <i class={['fa-solid', linked ? 'fa-link' : 'fa-link-slash']} aria-hidden="true"></i>
+      </button>
+    {/if}
     {#if onRound}
       <button type="button" aria-label={t('PreviousRound')} disabled={round === 1} onclick={() => onRound?.(-1)}>
         <i class="fa-solid fa-minus"></i>
@@ -162,6 +171,10 @@
     font-variant-numeric: tabular-nums;
     line-height: 2rem;
     text-align: center;
+  }
+
+  .linked {
+    color: var(--inf-gold);
   }
 
   .late > span {

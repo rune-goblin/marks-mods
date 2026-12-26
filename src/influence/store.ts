@@ -9,7 +9,7 @@ import type {
 } from 'foundry-pf2e/foundry/common/data/fields.mjs';
 import type { DataSchema } from 'foundry-pf2e/foundry/common/abstract/_types.mjs';
 import { MODULE_ID } from '@/constants';
-import { initialState, reconcile, type InfluenceEncounter, type InfluenceState, type PlayedEncounter } from './model';
+import { resetProgress, stepRound, toggleLink, withEncounter, type InfluenceEncounter, type InfluenceState, type PlayedEncounter } from './model';
 
 const FLAG = 'influence';
 
@@ -40,6 +40,7 @@ type StateSchema = {
   shown: BooleanField;
   points: Count;
   round: Count;
+  linked: BooleanField;
   revealed: ArrayField<Text>;
   active: ArrayField<Text>;
 };
@@ -86,6 +87,7 @@ class SceneEncounters extends foundry.abstract.DataModel<null, SceneSchema> {
             shown: new fields.BooleanField({ initial: false }),
             points: count(0),
             round: count(1),
+            linked: new fields.BooleanField({ initial: true }),
             revealed: new fields.ArrayField(text()),
             active: new fields.ArrayField(text()),
           }),
@@ -115,12 +117,14 @@ export const writeState = (scene: Scene, id: string, edit: (state: InfluenceStat
     all.map((played) => (played.encounter.id === id ? { ...played, state: { ...played.state, ...edit(played.state) } } : played)),
   );
 
+export const writeRound = (scene: Scene, id: string, by: number): Promise<unknown> => write(scene, (all) => stepRound(all, id, by));
+
+export const writeLink = (scene: Scene, id: string): Promise<unknown> => write(scene, (all) => toggleLink(all, id));
+
+export const writeReset = (scene: Scene, id: string): Promise<unknown> => write(scene, (all) => resetProgress(all, id));
+
 export const saveEncounter = (scene: Scene, encounter: InfluenceEncounter): Promise<unknown> =>
-  write(scene, (all) =>
-    all.some((played) => played.encounter.id === encounter.id)
-      ? all.map((played) => (played.encounter.id === encounter.id ? { encounter, state: reconcile(played.state, encounter) } : played))
-      : [...all, { encounter, state: initialState() }],
-  );
+  write(scene, (all) => withEncounter(all, encounter));
 
 export const deleteEncounter = (scene: Scene, id: string): Promise<unknown> =>
   write(scene, (all) => all.filter((played) => played.encounter.id !== id));
