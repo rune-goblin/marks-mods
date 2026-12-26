@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { meterLength } from '@/influence/model';
+  import { meterGroups, meterLength } from '@/influence/model';
   import Diamond from './Diamond.svelte';
   import { t } from '@/influence/i18n';
 
@@ -22,6 +22,7 @@
   } = $props();
 
   const length = $derived(meterLength(thresholds, points));
+  const groups = $derived(meterGroups(thresholds, points));
   const overTime = $derived(!!rounds && round > rounds);
   let preview = $state<number | null>(null);
   let echo = $state<{ step: number; id: number } | null>(null);
@@ -48,48 +49,55 @@
 <div class="row points">
   <span>{t('Points')}</span>
   {#if onSet}
-    <ol class="meter" role="group" aria-label={t('Meter', { points, goal: length })}>
-      {#each { length }, i (i)}
-        {@const step = i + 1}
-        <li class={{ changing: changing(step), threshold: thresholds.includes(step) }}>
-          <button
-            type="button"
-            aria-label={t('SetPoints', { points: target(step) })}
-            onclick={() => set(step)}
-            onpointerenter={() => (preview = target(step))}
-            onpointerleave={() => (preview = null)}
-            onfocus={() => (preview = target(step))}
-            onblur={() => (preview = null)}
-          >
-            {@render mark(step, lit(step))}
-            <!-- An outline of the mark itself swells and fades, so the pulse keeps the mark's shape. -->
-            {#if echo?.step === step}
-              {#key echo.id}
-                <span class="echo" aria-hidden="true" onanimationend={() => (echo = null)}>{@render mark(step, false)}</span>
-              {/key}
-            {/if}
-          </button>
-          {#if thresholds.includes(step)}<span>{step}</span>{/if}
-        </li>
+    <div class="meter" role="group" aria-label={t('Meter', { points, goal: length })}>
+      {#each groups as group (group[0])}
+        <ol>
+          {#each group as step (step)}
+            <li class={{ changing: changing(step), threshold: thresholds.includes(step) }}>
+              <button
+                type="button"
+                aria-label={t('SetPoints', { points: target(step) })}
+                onclick={() => set(step)}
+                onpointerenter={() => (preview = target(step))}
+                onpointerleave={() => (preview = null)}
+                onfocus={() => (preview = target(step))}
+                onblur={() => (preview = null)}
+              >
+                {@render mark(step, lit(step))}
+                <!-- An outline of the mark itself swells and fades, so the pulse keeps the mark's shape. -->
+                {#if echo?.step === step}
+                  {#key echo.id}
+                    <span class="echo" aria-hidden="true" onanimationend={() => (echo = null)}>{@render mark(step, false)}</span>
+                  {/key}
+                {/if}
+              </button>
+              {#if thresholds.includes(step)}<span>{step}</span>{/if}
+            </li>
+          {/each}
+        </ol>
       {/each}
-    </ol>
+    </div>
   {:else}
-    <ol
+    <div
       class="meter"
       role="meter"
       aria-label={t('Meter', { points, goal: length })}
       aria-valuemin={0}
       aria-valuemax={length}
-      aria-valuenow={points}
+      aria-valuenow={Math.min(points, length)}
+      aria-valuetext={String(points)}
     >
-      {#each { length }, i (i)}
-        {@const step = i + 1}
-        <li>
-          {@render mark(step, lit(step))}
-          {#if thresholds.includes(step)}<span>{step}</span>{/if}
-        </li>
+      {#each groups as group (group[0])}
+        <ol>
+          {#each group as step (step)}
+            <li>
+              {@render mark(step, lit(step))}
+              {#if thresholds.includes(step)}<span>{step}</span>{/if}
+            </li>
+          {/each}
+        </ol>
       {/each}
-    </ol>
+    </div>
   {/if}
   {#if onPoints}
     <button type="button" aria-label={t('Lower')} disabled={points === 0} onclick={() => onPoints?.(-1)}>
@@ -161,14 +169,22 @@
   }
 
   /* The row gap and the bottom padding hold the threshold numbers under each line of marks. */
-  .meter {
+  .meter,
+  ol {
     display: flex;
-    flex: 1;
     flex-wrap: wrap;
     gap: 1.25rem 0.375rem;
+  }
+
+  ol {
     margin: 0;
-    padding: 0.375rem 0 1.25rem;
+    padding: 0;
     list-style: none;
+  }
+
+  .meter {
+    flex: 1;
+    padding: 0.375rem 0 1.25rem;
 
     li {
       --inf-mark-glow: var(--inf-gold);

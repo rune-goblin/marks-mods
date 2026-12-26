@@ -1094,7 +1094,8 @@
     },
     "dock": {
       "grip": "Double-click to expand or contract.",
-      "tab": "Click to slide out. Drag to undock."
+      "tab": "Click to slide out. Drag to undock.",
+      "resize": "Drag to change the width. Double-click to reset."
     }
   }
 }

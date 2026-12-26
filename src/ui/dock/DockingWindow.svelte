@@ -1,5 +1,5 @@
 <script lang="ts" generics="P extends Record<string, unknown>">
-  import { onMount, untrack, type Component } from 'svelte';
+  import { flushSync, onMount, untrack, type Component } from 'svelte';
   import { MODULE_ID } from '@/constants';
   import { clampPosition, dragTo, undock, type DockState } from './model';
 
@@ -7,11 +7,13 @@
     content: Content,
     props,
     initial,
+    resizable = false,
     onSave,
   }: {
     content: Component<P & { folded: boolean }>;
     props: P;
     initial: DockState;
+    resizable?: boolean;
     onSave: (state: DockState) => void;
   } = $props();
 
@@ -20,9 +22,11 @@
   // Mirrors --dock-tuck: the second click of a double-click on the tab must not land on the bar sliding out under it.
   const UNFURL_MS = 300;
   const TUCK_DELAY_MS = 600;
+  const WIDTH_STEP = 16;
 
   let dock = $state<DockState>(untrack(() => ({ ...initial })));
   let dragging = $state(false);
+  let resizing = $state(false);
   let unfurling = $state(false);
   // A docked window slides out its minimized bar from the tab, and tucks it away once the pointer leaves.
   let out = $state(false);
@@ -30,6 +34,7 @@
   let unfurlTimer: ReturnType<typeof setTimeout> | undefined;
   let tuckTimer: ReturnType<typeof setTimeout> | undefined;
   let element: HTMLElement;
+  let body: HTMLElement;
 
   const tucked = $derived(!!dock.edge && !out);
   const across = $derived(dock.edge === 'top' || dock.edge === 'bottom');
@@ -54,6 +59,52 @@
   const size = () => ({ width: element.offsetWidth, height: element.offsetHeight });
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
   const save = () => onSave($state.snapshot(dock));
+
+  const contentWidth = () => body.clientWidth - parseFloat(getComputedStyle(body).paddingRight);
+
+  // The content's CSS may stop short of the width asked for, so the width it took is the one to keep.
+  function setWidth(width: number | undefined) {
+    dock.width = width;
+    flushSync();
+    if (width !== undefined) dock.width = contentWidth();
+  }
+
+  function startResize(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const handle = event.currentTarget as HTMLElement;
+    const start = { x: event.clientX, width: contentWidth() };
+    let moved = false;
+    handle.setPointerCapture(event.pointerId);
+    resizing = true;
+
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientX - start.x) <= DRAG_SLOP) return;
+      moved = true;
+      setWidth(start.width + ev.clientX - start.x);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      resizing = false;
+      if (moved) save();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('lostpointercapture', up, { once: true });
+  }
+
+  function onResizeKey(event: KeyboardEvent) {
+    const by = { ArrowLeft: -WIDTH_STEP, ArrowRight: WIDTH_STEP }[event.key];
+    if (!by) return;
+    // Foundry pans the canvas on arrow keys.
+    event.preventDefault();
+    event.stopPropagation();
+    setWidth(contentWidth() + by);
+    save();
+  }
+
+  function resetWidth() {
+    setWidth(undefined);
+    save();
+  }
 
   function toggleFold() {
     if (dock.edge) {
@@ -164,9 +215,10 @@
   class={[
     'dock',
     dock.edge && `dock-${dock.edge}`,
-    { 'dock-tucked': tucked, 'dock-dragging': dragging, 'dock-unfurling': unfurling },
+    { 'dock-tucked': tucked, 'dock-dragging': dragging, 'dock-resizable': resizable, 'dock-resizing': resizing, 'dock-unfurling': unfurling },
   ]}
   style={placement}
+  style:--dock-width={dock.width ? `${dock.width}px` : undefined}
   onpointerenter={() => clearTimeout(tuckTimer)}
   onpointerleave={onLeave}
 >
@@ -183,9 +235,22 @@
   >
     <i class="fa-solid fa-grip-vertical"></i>
   </button>
-  <div class="dock-content" inert={tucked} onpointerdown={onContentPointerDown} ondblclick={onContentDblClick}>
+  <div bind:this={body} class="dock-content" inert={tucked} onpointerdown={onContentPointerDown} ondblclick={onContentDblClick}>
     <Content {...props} folded={dock.folded} />
   </div>
+  {#if resizable && !dock.folded}
+    <button
+      type="button"
+      class="dock-resize"
+      aria-label={t('resize')}
+      data-tooltip=""
+      onpointerdown={startResize}
+      onkeydown={onResizeKey}
+      ondblclick={resetWidth}
+    >
+      <i class="fa-solid fa-grip-lines-vertical"></i>
+    </button>
+  {/if}
   {#if dock.edge}
     <button
       type="button"
@@ -396,6 +461,43 @@
     top: 0;
     border-bottom: none;
     border-radius: var(--dock-radius) var(--dock-radius) 0 0;
+  }
+
+  /* Matches the grip's column on the left, folded or not, so folding keeps the width. */
+  .dock-resizable .dock-content {
+    padding-right: var(--dock-tab);
+  }
+
+  .dock-resize {
+    position: absolute;
+    top: 0;
+    right: -0.25rem;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--dock-tab) + 0.25rem);
+    padding-right: 0.25rem;
+    font-size: 0.875rem;
+    cursor: ew-resize;
+
+    i {
+      opacity: 0.55;
+      transition: opacity 120ms ease;
+    }
+
+    &:hover i,
+    &:focus-visible i {
+      opacity: 1;
+    }
+  }
+
+  .dock-resizing {
+    user-select: none;
+
+    .dock-resize i {
+      opacity: 1;
+    }
   }
 
   .dock-dragging,

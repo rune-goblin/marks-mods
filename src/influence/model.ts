@@ -291,7 +291,18 @@ const HINTED = new Set([
 ]);
 export const hintKey = (group: CheckGroup, skill: string): string => `hints.${group}.${HINTED.has(skill) ? skill : LORE}`;
 
-export const meterLength = (thresholds: readonly number[], points: number): number => Math.max(points, ...thresholds, 1);
+/** The track ends at the last threshold, however high the total climbs; with no thresholds it grows with the points. */
+export const meterLength = (thresholds: readonly number[], points: number): number => Math.max(0, ...thresholds) || Math.max(points, 1);
+
+/** The meter's steps, split after each threshold so that a line never breaks on the way to one. */
+export function meterGroups(thresholds: readonly number[], points: number): number[][] {
+  const length = meterLength(thresholds, points);
+  const ends = [...new Set([...thresholds, length])].filter((end) => end > 0).sort((a, b) => a - b);
+  return ends.map((end, i) => {
+    const start = ends[i - 1] ?? 0;
+    return Array.from({ length: end - start }, (_, step) => start + step + 1);
+  });
+}
 
 export const adjust = (value: number, by: number, min: number): number => Math.max(min, value + by);
 

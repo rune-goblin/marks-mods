@@ -102,7 +102,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
-    max-width: 30rem;
+    /* Wraps to the tracker's width and never widens the panel. */
+    width: 0;
+    min-width: 100%;
     margin-bottom: 0.75rem;
 
     button[aria-pressed='true'] {

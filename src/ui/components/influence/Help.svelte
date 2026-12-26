@@ -103,7 +103,7 @@
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 0.25rem 1rem;
-    margin: 0;
+    margin: 0 0 0 1rem;
   }
 
   dd {

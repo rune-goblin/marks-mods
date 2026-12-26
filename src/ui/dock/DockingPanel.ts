@@ -23,6 +23,8 @@ export abstract class DockingPanel<P extends Record<string, unknown>> extends Ap
   protected readonly placement: DockState = DEFAULT_DOCK;
   /** Opens the window expanded and off its edge, whatever the user last left it as. */
   protected readonly expanded: boolean = false;
+  /** Lets the user drag the right edge. The content reads the width from --dock-width. */
+  protected readonly resizable: boolean = false;
   protected abstract contentProps(): P;
 
   #component?: ReturnType<typeof mount>;
@@ -37,6 +39,7 @@ export abstract class DockingPanel<P extends Record<string, unknown>> extends Ap
         props: {
           content: this.content as Component<Record<string, unknown> & { folded: boolean }>,
           props: this.contentProps(),
+          resizable: this.resizable,
           initial: this.expanded ? { ...saved, edge: null, folded: false } : saved,
           onSave: (state: DockState) => void game.settings.set(MODULE_ID, this.setting, state),
         },

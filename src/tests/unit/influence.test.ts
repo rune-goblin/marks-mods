@@ -10,6 +10,7 @@ import {
   issues,
   levelDC,
   LORE,
+  meterGroups,
   newEncounter,
   newCheck,
   gainedBefore,
@@ -237,5 +238,17 @@ describe('the effect of a resistance or weakness', () => {
     expect(found({ dc: null })).toEqual([{ key: 'change', step: 'modifiers', id: 'threat' }]);
     expect(found({ dc: 0, covers: [] })).toEqual([]);
     expect(found({ dc: 2, covers: [] })).toEqual([{ key: 'covers', step: 'modifiers', id: 'threat' }]);
+  });
+});
+
+describe('meter groups', () => {
+  it.each([
+    ['ends each group on a threshold', [4, 6], 0, [[1, 2, 3, 4], [5, 6]]],
+    ['stops at the last threshold when the points pass it', [2], 4, [[1, 2]]],
+    ['grows with the points without thresholds', [], 3, [[1, 2, 3]]],
+    ['sorts thresholds and drops repeats and zero', [3, 0, 1, 3], 0, [[1], [2, 3]]],
+    ['keeps one mark without thresholds', [], 0, [[1]]],
+  ])('%s', (_name, thresholds, points, groups) => {
+    expect(meterGroups(thresholds, points)).toEqual(groups);
   });
 });

@@ -114,6 +114,8 @@ test('a GM builds an influence encounter on a scene, runs it and edits it in pla
     await skill.getByRole('button', { name: 'Post the check to chat' }).click();
     const guide = await gmPage.evaluate(async () => {
       const w = window as any;
+      // A natural 1 would lower the critical success these totals count on.
+      w.CONFIG.Dice.randomUniform = () => 0.5;
       const posted = game.messages.contents.at(-1);
       const html = await w.foundry.applications.ux.TextEditor.implementation.enrichHTML(posted.content);
       const options = posted.content.match(/options:([^|\]]+)/)[1];

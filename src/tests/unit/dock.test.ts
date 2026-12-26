@@ -14,6 +14,12 @@ describe('parseDock', () => {
     expect(parseDock({ left: 5, top: 6, edge: 'right', folded: true })).toEqual({ left: 5, top: 6, edge: 'right', folded: true });
   });
 
+  it('keeps a saved width and drops a malformed one', () => {
+    expect(parseDock({ width: 600 }).width).toBe(600);
+    expect(parseDock({ width: '600' }).width).toBeUndefined();
+    expect(parseDock({ width: -5 }).width).toBeUndefined();
+  });
+
   it('minimizes a docked window saved expanded', () => {
     expect(parseDock({ left: 5, top: 6, edge: 'right', folded: false }).folded).toBe(true);
   });

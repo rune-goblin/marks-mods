@@ -16,6 +16,8 @@
   color: var(--inf-ink);
   font-family: Signika, sans-serif;
   font-size: 1rem;
+  /* Signika's 400 reads as bold on a dark ground, so 300 is the body weight and 400 the emphasis. */
+  font-weight: 300;
   line-height: 1.4;
   text-shadow: none;
 }
@@ -26,7 +28,12 @@
   margin: 0;
   border: none;
   font-family: inherit;
+}
+:where(.influence) :where(h2, h3) {
   font-weight: 400;
+}
+:where(.influence) :where(p) {
+  font-weight: inherit;
 }
 :where(.influence) :where(button) {
   display: inline-flex;

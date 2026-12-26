@@ -16,6 +16,7 @@ class InfluencePanel extends DockingPanel<{ scene: Scene; draft?: InfluenceEncou
   protected readonly content = ScenePanel;
   protected readonly setting = DOCK;
   protected override readonly placement = { ...DEFAULT_DOCK, top: 160 };
+  protected override readonly resizable = true;
   protected override readonly expanded: boolean;
 
   constructor(

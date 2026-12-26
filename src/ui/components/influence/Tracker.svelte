@@ -76,7 +76,7 @@
         <Portrait img={view.img} name={view.name} />
         <div class="title">
           <div class="name">
-            <h2>{view.name}</h2>
+            <h2 title={view.name}>{view.name}</h2>
             <div class="tools">
               {#if onHelp}
                 <button type="button" class="icon" aria-label={t('help.open')} title={t('help.open')} onclick={onHelp}>
@@ -170,12 +170,13 @@
 
 <style>
   .tracker {
-    width: 24rem;
+    width: clamp(24rem, var(--dock-width, 0px), 51rem);
     max-width: 100%;
   }
 
+  /* The meter fits 12 marks on a line by default and 24 at the widest. */
   .gm {
-    width: 30rem;
+    width: clamp(28rem, var(--dock-width, 31rem), 51rem);
   }
 
   header {
@@ -204,8 +205,11 @@
   h2 {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
     font-size: 1.5rem;
-    line-height: 1.15;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tools {

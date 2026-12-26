@@ -6,6 +6,8 @@ export interface DockState {
   top: number;
   edge: DockEdge | null;
   folded: boolean;
+  /** Pixels the user dragged the content to; the content's own CSS sets its default and its range. */
+  width?: number;
 }
 
 export interface Size {
@@ -30,6 +32,7 @@ export function parseDock(value: unknown, fallback: DockState = DEFAULT_DOCK): D
     top: number(saved.top, fallback.top),
     edge,
     folded: edge !== null || (typeof saved.folded === 'boolean' ? saved.folded : fallback.folded),
+    width: typeof saved.width === 'number' && saved.width > 0 ? saved.width : fallback.width,
   };
 }
 
