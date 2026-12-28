@@ -39,7 +39,9 @@
       "title": "Clear Fog of War?",
       "confirm": "This will mark this whole Scene as explored for all players and replace their current exploration.",
       "cleared": "Fog of war cleared for all players in this Scene.",
-      "disabled": "This Scene needs token vision and fog exploration turned on before its fog can be cleared."
+      "disabled": "This Scene needs token vision and fog exploration turned on before its fog can be cleared.",
+      "gmOnly": "Only a GM can clear the fog of war for all players.",
+      "noScene": "View a Scene before clearing its fog of war."
     },
     "glimpse": {
       "effect": {

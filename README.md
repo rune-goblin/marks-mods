@@ -172,6 +172,15 @@ A module that depends on one of these features names it in its manifest:
 
 While that module is active, the feature stays on and its checkbox in the settings is locked, with a line that names the module. The GM's own choice returns when the module is turned off. The feature keys are the `FEATURES` in `src/settings.ts`.
 
+## Fog of war command
+
+Modules and macros can clear the fog of the viewed scene for all players:
+`await game.modules.get('marks-mods').api.clearFog()`. The command opens no dialog. Its promise
+resolves once the server has copied the cleared fog to every user, offline users included. It
+rejects when the caller is not a GM, when no scene is in view, when the scene has token vision or
+fog exploration off, or when the clearing fails. The command exists while the Clear fog of war
+feature is on.
+
 ## UI: Svelte 5 in ApplicationV2
 
 The window is a thin `ApplicationV2` subclass; Svelte renders. `_renderHTML` calls

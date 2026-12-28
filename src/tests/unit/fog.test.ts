@@ -7,7 +7,7 @@ const update = vi.fn(async (_updates: any[]) => void calls.push('update'));
 const create = vi.fn(async (_data: any[]) => void calls.push('create'));
 const confirm = vi.fn(async () => false);
 const collection = new Map<string, unknown>();
-const gm = { id: 'gm' };
+const gm = { id: 'gm', isGM: true };
 
 beforeEach(() => {
   calls.length = 0;
@@ -45,6 +45,24 @@ describe('clearFog', () => {
     expect(update.mock.calls[0]![0]).toMatchObject([{ _id: 'fog1' }]);
     expect(create.mock.calls[0]![0]).toMatchObject([{ scene: 'scene', level: 'upper', user: 'gm' }]);
     expect(collection.has('fog1')).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a player calls it', () => vi.stubGlobal('game', { ...game, user: { id: 'player', isGM: false } }), 'gmOnly'],
+    ['no Scene is in view', () => vi.stubGlobal('canvas', { ...canvas, scene: null }), 'noScene'],
+    ['token vision is off', () => Object.assign(canvas.fog, { tokenVision: false }), 'disabled'],
+    ['fog exploration is off', () => Object.assign(canvas.fog, { fogExploration: false }), 'disabled'],
+  ])('rejects without touching the fog when %s', async (_case, arrange, key) => {
+    arrange();
+    await expect(clearFog()).rejects.toThrow(`marks-mods.fog.${key}`);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects when the sync fails', async () => {
+    Object.assign(canvas.fog, { sync: () => Promise.reject(new Error('sync failed')) });
+    await expect(clearFog()).rejects.toThrow('sync failed');
+    expect(ui.notifications.info).not.toHaveBeenCalled();
   });
 });
 

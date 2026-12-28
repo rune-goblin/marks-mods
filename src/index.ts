@@ -5,6 +5,7 @@ import { FEATURES, featureEnabled, registerSettings, type Feature } from './sett
 import { registerSpellAreas } from './shared/spellAreas';
 import { registerCounteract } from './counteract';
 import { registerFog } from './fog';
+import { clearFog } from './fog/clear';
 import { registerGlimpse } from './glimpse';
 import { registerHoverFade } from './hoverFade';
 import { registerInfluence } from './influence';
@@ -15,8 +16,9 @@ import { awardXp, openAwardXp, registerXp, sparklePCs } from './xp';
 
 const xpApi = { openAwardXp, awardXp, sparklePCs };
 const wallsApi = { placePrismaticWall, placePrismaticSphere, placeWallOfForce, drawWallOfStone, placeSpellWall, openWallTester };
+const fogApi = { clearFog };
 
-type ModuleApi = { version: string } & Partial<typeof xpApi & typeof wallsApi>;
+type ModuleApi = { version: string } & Partial<typeof xpApi & typeof wallsApi & typeof fogApi>;
 
 const REGISTER: Record<Feature, () => void> = {
   xp: registerXp,
@@ -52,6 +54,7 @@ Hooks.once('ready', () => {
     version,
     ...(featureEnabled('xp') ? xpApi : {}),
     ...(featureEnabled('walls') ? wallsApi : {}),
+    ...(featureEnabled('fog') ? fogApi : {}),
   };
   // `api` is the Foundry convention for a public API, but isn't a typed field on Module.
   if (module) (module as { api?: ModuleApi }).api = api;

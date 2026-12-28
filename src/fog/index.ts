@@ -1,9 +1,10 @@
 import { MODULE_ID } from '@/constants';
-import { clearFog } from './clear';
+import { clearFog, fogProblem } from './clear';
 
 async function confirmClear(): Promise<void> {
-  if (!canvas.fog.tokenVision || !canvas.fog.fogExploration) {
-    ui.notifications.warn(`${MODULE_ID}.fog.disabled`, { localize: true });
+  const problem = fogProblem();
+  if (problem) {
+    ui.notifications.warn(problem, { localize: true });
     return;
   }
   const confirmed = await foundry.applications.api.DialogV2.confirm({

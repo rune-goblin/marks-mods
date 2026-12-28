@@ -21,7 +21,17 @@ interface FogCanvas {
   fog: { save(): Promise<void>; sync(from: typeof game.user): Promise<void> };
 }
 
+export function fogProblem(): string | null {
+  if (!game.user.isGM) return `${MODULE_ID}.fog.gmOnly`;
+  if (!canvas.scene) return `${MODULE_ID}.fog.noScene`;
+  if (!canvas.fog.tokenVision || !canvas.fog.fogExploration) return `${MODULE_ID}.fog.disabled`;
+  return null;
+}
+
 export async function clearFog(): Promise<void> {
+  const problem = fogProblem();
+  if (problem) throw new Error(game.i18n.localize(problem));
+
   const { scene, fog } = canvas as unknown as FogCanvas;
   const FogExploration = getDocumentClass('FogExploration') as unknown as FogDocClass;
   const key = { scene: scene.id, user: game.user.id };
